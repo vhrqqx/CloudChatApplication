@@ -2,6 +2,7 @@ import { nebulaPreview, nebulaMessage } from "../lib/nebula.js";
 import { isAccountRestricted } from "./accountPolicies.js";
 import { stickerOf } from "../data/stickers.js";
 import { parseReply } from "../lib/reply.js";
+import { collapseMissions, missionPreview } from "../lib/missions.js";
 import { create } from "zustand";
 import { api, uploadFile } from "../lib/api.js";
 import { useAuth } from "./auth.js";
@@ -91,6 +92,10 @@ export function attachmentOfMessage(conversationId, message) {
 }
 
 function hydrateMessage(conversationId, message) {
+  if (message?.deleted) {
+    const myId = useAuth.getState().user?.id;
+    return { ...message, content: "", deletedInfo: { deleterId: message.deletedById, deleterName: message.deletedByName ?? "", byMe: String(message.deletedById) === String(myId) } };
+  }
   const attachment = attachmentOfMessage(conversationId, message);
   return attachment ? { ...message, attachment } : message;
 }
@@ -105,6 +110,9 @@ export function attachmentNameOf(content) {
 
 function messagePreview(message) {
   if (!message) return null;
+  if (message.deleted || message.deletedInfo) return message.deletedByName ? `${message.deletedByName} đã thu hồi tin nhắn` : "Tin nhắn đã thu hồi";
+  const mission = missionPreview(message.content);
+  if (mission) return mission;
   const special = nebulaPreview(message.content); if (special) return special;
   const sticker = stickerOf(message.content);
   if (sticker) return `[Hình động] ${sticker.name}`;
@@ -227,7 +235,7 @@ export const useChat = create((set, get) => ({
     }));
     try {
       const page = await api(`/message?conversationId=${id}&page=0&size=${PAGE_SIZE}`);
-      const list = (page?.content ?? []).map((message) => hydrateMessage(id, message)).slice().reverse();
+      const list = collapseMissions((page?.content ?? []).map((message) => hydrateMessage(id, message)).slice().reverse());
       set((s) => ({
         messages: {
           ...s.messages,
@@ -271,7 +279,7 @@ export const useChat = create((set, get) => ({
             ...s.messages,
             [key]: {
               ...cur,
-              list: [...fresh, ...cur.list],
+              list: collapseMissions([...fresh, ...cur.list]),
               hasMore,
               nextOlderPage: nextPage + 1,
               loadingOlder: false,
@@ -301,14 +309,16 @@ export const useChat = create((set, get) => ({
 
         const meta = new Map(oldList.map((m) => [m.id, m]));
         const seen = new Set();
-        const merged = fresh
-          .filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)))
-          .map((m) => {
-            const prev = meta.get(m.id);
-            return prev
-              ? { ...m, attachment: prev.attachment ?? null, editedAt: prev.editedAt ?? null }
-              : m;
-          });
+        const merged = collapseMissions(
+          fresh
+            .filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)))
+            .map((m) => {
+              const prev = meta.get(m.id);
+              return prev
+                ? { ...m, attachment: prev.attachment ?? null, editedAt: prev.editedAt ?? null }
+                : m;
+            }),
+        );
 
         const cur = s.messages[key] ?? {};
         return {
@@ -407,7 +417,7 @@ export const useChat = create((set, get) => ({
         const list = s.messages[key]?.list ?? [];
         const lastMsg = list[list.length - 1];
         return String(it.id) === key && lastMsg?.id === messageId
-          ? { ...it, preview: lastMsg.content }
+          ? { ...it, preview: messagePreview(lastMsg) ?? lastMsg.content }
           : it;
       }),
     }));
@@ -439,7 +449,7 @@ export const useChat = create((set, get) => ({
           [key]: {
             ...cur,
             list: cur.list.map((m) =>
-              m.id === ev.messageId
+              String(m.id) === String(ev.messageId)
                 ? {
                     ...m,
                     deletedInfo: {
@@ -511,9 +521,9 @@ export const useChat = create((set, get) => ({
 
       const entry = s.messages[key] ?? { status: "ready", list: [] };
       if (!entry.list.some((m) => m.id === msg.id)) {
-        const list = [...entry.list, msg].sort(
+        const list = collapseMissions([...entry.list, msg].sort(
           (a, b) => new Date(a.createdAt) - new Date(b.createdAt),
-        );
+        ));
         s.messages = { ...s.messages, [key]: { ...entry, status: "ready", list } };
       }
 

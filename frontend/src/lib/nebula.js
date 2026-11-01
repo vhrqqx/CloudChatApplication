@@ -1,3 +1,10 @@
-const tags={TASK_V1:'Công việc',TASK_FORWARD_V1:'Công việc chuyển tiếp',POLL_V1:'Bình chọn',CHECKIN_V1:'Điểm danh',SUBGROUP_REQ_V1:'Đề xuất nhóm con',SUBGROUP_MERGE_REQ:'Yêu cầu sáp nhập nhóm',META_UPDATE:'Cập nhật thông tin'};
-export function nebulaMessage(content){const m=/^\[(TASK_V1|TASK_FORWARD_V1|POLL_V1|CHECKIN_V1|SUBGROUP_REQ_V1|SUBGROUP_MERGE_REQ|META_UPDATE)\]([a-zA-Z0-9-]+)(?:\|([^\n]*))?$/.exec(content??'');if(m){let source='';try{source=decodeURIComponent(m[3]??'');}catch{}return{tag:m[1],id:m[2],source,label:tags[m[1]],hidden:m[1]==='META_UPDATE'};}return null;}
+const tags={TASK_V1:'Công việc',TASK_FORWARD_V1:'Công việc chuyển tiếp',POLL_V1:'Bình chọn',POLL_FORWARD_V1:'Bình chọn chuyển tiếp',CHECKIN_V1:'Điểm danh',CHECKIN_FORWARD_V1:'Điểm danh chuyển tiếp',SUBGROUP_REQ_V1:'Đề xuất nhóm con',SUBGROUP_REQ_FORWARD_V1:'Đề xuất nhóm con chuyển tiếp',SUBGROUP_MERGE_REQ:'Yêu cầu sáp nhập nhóm',SUBGROUP_MERGE_FORWARD_V1:'Yêu cầu sáp nhập chuyển tiếp',META_UPDATE:'Cập nhật thông tin'};
+export function nebulaMessage(content){
+ let value=String(content??''),legacySource='';
+ for(let i=0;i<8;i++){const wrapper=/^↪ Chuyển tiếp từ ([^\n]+):\n([\s\S]*)$/.exec(value);if(!wrapper)break;legacySource=wrapper[1];value=wrapper[2];}
+ const match=/^\[([A-Z0-9_]+)\]([a-zA-Z0-9-]+)(?:\|([^\n]*))?$/.exec(value);
+ if(!match||!tags[match[1]])return null;
+ let source=legacySource;try{source=decodeURIComponent(match[3]??legacySource);}catch{}
+ return{tag:match[1],id:match[2],source,label:tags[match[1]],hidden:match[1]==='META_UPDATE'};
+}
 export function nebulaPreview(content){const parsed=nebulaMessage(content);if(parsed)return `[${parsed.label}]`;if(/^\[(TASK|POLL|CHECKIN|SUBGROUP|META_UPDATE)/.test(content??''))return '[Nội dung cộng tác]';return null;}

@@ -73,9 +73,12 @@ public class MessageService {
         boolean isSender = message.getSenderId().equals(currentUserId);
         boolean isAdmin = conversationMemberService.isAdmin(message.getConversationId(), currentUserId);
         if (!isSender && !isAdmin) throw new AccessDeniedException("Bạn không có quyền để làm điều này!");
-        // Storage-aware delete: the attachment rows cascade away with the message, so the
-        // stored objects must be removed too or they become permanent, unidentifiable orphans.
-        purgeService.purgeMessageData(message);
+        if (message.isDeleted()) return;
+        User deleter = usersRepo.findById(currentUserId).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng."));
+        // Keep a tombstone in history for every participant, while removing content and
+        // attachment rows/objects so the deleted message cannot be recovered from the UI.
+        message.markDeleted(currentUserId, deleter.getUsername());
+        purgeService.purgeMessageAttachments(message);
 
         eventPublisher.publishEvent(new com.chatApp.cloudChat.event.MessageDeletedEvent(
                 message.getConversationId(), messageId, currentUserId));

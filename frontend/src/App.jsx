@@ -51,6 +51,7 @@ export default function App() {
       },
 
       contacts: (ev) => {
+        if (ev?.kind === "rolesChanged" && String(ev.targetId) === String(myIdRef.current)) useNebula.getState().load().catch(()=>{});
         if (ev?.kind === "nebula" && String(ev.targetId) === String(myIdRef.current)) { useNebula.getState().load().then(() => useChat.getState().load()).catch((e) => useUi.getState().flashError(e.message)); return; }
         if (String(ev?.targetId) === String(myIdRef.current) && ev?.conversationId) {
           ensureConversation(ev.conversationId);

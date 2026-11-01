@@ -73,6 +73,15 @@ public class ConversationPurgeService {
         deleteStoredObjectsAfterCommit(objectKeys);
     }
 
+    public void purgeMessageAttachments(Message message) {
+        List<String> objectKeys = message.getAttachments().stream()
+                .map(Attachment::getObjectKey)
+                .filter(Objects::nonNull)
+                .toList();
+        message.getAttachments().clear();
+        deleteStoredObjectsAfterCommit(objectKeys);
+    }
+
     /**
      * Deletes the stored objects for {@code objectKeys} once the current transaction commits
      * (immediately when none is active). Storage deletions cannot be rolled back, so they run

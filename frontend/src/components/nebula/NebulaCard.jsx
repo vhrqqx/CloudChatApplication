@@ -23,10 +23,10 @@ export default function NebulaCard({message,conv,parsed}){
  const children=hierarchy(r.roomId).children;const roleGroups=children.filter(c=>c.leaderId===user.id||(members[String(c.roomId)]??[]).some(m=>m.id===user.id&&m.role==='ADMIN'));
  const percent=taskProgress(r),closed=r.type==='checkin'&&now>=Date.parse(r.deadline);
  const groupName=(id)=>roomName(items.find(c=>String(c.id)===String(id))??{})||`Nhóm #${id}`;
- const steps=r.steps??[];const participants=members[String(r.subgroupId??r.roomId)]??[];
+ const steps=r.steps??[];const participantIds=records.find(meta=>meta.id===`meta-${r.subgroupId}`)?.memberIds??[];const participants=members[String(r.subgroupId??r.roomId)]??(members[String(r.roomId)]??[]).filter(m=>participantIds.includes(m.id));
  return <article className="neb-card">
- {parsed.source&&<div className="neb-forward">↪ Công việc chuyển tiếp từ {parsed.source}</div>}
- <header><strong>{r.title}</strong>{r.type==='task'&&<button type="button" title="Chuyển tiếp công việc" aria-label="Chuyển tiếp công việc" onClick={()=>setForward(true)}><ShareFat size={16}/></button>}</header>
+ {parsed.source&&<div className="neb-forward">↪ {({task:'Công việc',poll:'Bình chọn',checkin:'Điểm danh',recruit:'Đề xuất nhóm con',merge:'Yêu cầu sáp nhập'})[r.type]} chuyển tiếp từ {parsed.source}</div>}
+ <header><strong>{r.title}</strong>{<button type="button" title={r.type==='task'?'Chuyển tiếp công việc':'Chuyển tiếp thẻ'} aria-label={r.type==='task'?'Chuyển tiếp công việc':'Chuyển tiếp thẻ'} onClick={()=>setForward(true)}><ShareFat size={16}/></button>}</header>
  {r.type==='task'&&<>
  <div className="neb-task-meta"><span style={{color:r.priority==='high'?'var(--destructive)':r.priority==='medium'?'#F59E0B':'#10B981'}}>{({high:'Cao',medium:'Trung bình',low:'Thấp'})[r.priority]}</span>{r.deadline&&<time className="tnum" style={{color:Date.parse(r.deadline)<now&&percent<100?'var(--destructive)':undefined}}>{new Date(r.deadline).toLocaleString('vi-VN')}</time>}</div>
  {r.description&&<p>{r.description}</p>}{r.subgroupId&&<p>Nhóm phụ trách: {groupName(r.subgroupId)}</p>}{r.assigneeId&&<p>Phụ trách: <Person id={r.assigneeId} room={r.roomId}/></p>}

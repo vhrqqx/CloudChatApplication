@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FileText, FilePdf, FileDoc, FileXls, FilePpt, FileCode,
   FileArchive, FileAudio, FileVideo, Image as ImageIcon,
@@ -6,11 +6,16 @@ import {
   PencilSimple, ArrowUUpLeft, CrownSimple, ShareFat,
   Trash,
   X,
+  Smiley,
 } from "@phosphor-icons/react";
 import { stickerOf } from "../../data/stickers.js";
 import NebulaCard, { ForwardPicker } from "../nebula/NebulaCard.jsx";
 import { useNebula, hierarchy, memberName } from "../../store/nebula.js";
 import { nebulaMessage, nebulaPreview } from "../../lib/nebula.js";
+import VoiceBubble from "./VoiceBubble.jsx";
+import TaskCard from "./TaskCard.jsx";
+import PollCard from "./PollCard.jsx";
+import { isVoiceCarrier, pollOf, taskOf, voiceOf } from "../../lib/missions.js";
 import ReplyContent from "./ReplyContent.jsx";
 import { parseReply, replyExcerpt } from "../../lib/reply.js";
 import { mentionParts } from "../../lib/mentions.js";
@@ -279,8 +284,14 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
   const special = nebulaMessage(msg.content);
   const scope = hierarchy(conv.id);
   const leaderMessage = scope.community && String(scope.leaderId) === String(msg.senderId);
+  const groupLeaderId = (useChat.getState().members[String(conv.id)] ?? []).filter(m=>m.role==='ADMIN').sort((a,b)=>Number(a.id)-Number(b.id))[0]?.id ?? scope.own.leaderId;
+  const groupLeaderMessage = conv.type==='GROUP' && !leaderMessage && (String(groupLeaderId)===String(msg.senderId) || scope.children.some(g=>String(g.leaderId)===String(msg.senderId)));
   const subgroupTags = scope.community ? scope.children.filter(g => (g.memberIds ?? []).some(id => String(id) === String(msg.senderId))) : [];
   const [forwardOpen, setForwardOpen] = useState(false);
+  const [reactionOpen, setReactionOpen] = useState(false);
+  const [reactions, setReactions] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(`cloudchat-reactions:${conv.id}:${msg.id}`) || "[]"); } catch { return []; }
+  });
   const isMine = String(msg.senderId) === String(myId);
   const flashError = useUi.getState().flashError;
   const [editing, setEditing] = useState(false);
@@ -291,6 +302,14 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
   const taRef = useRef(null);
   const swipe = useRef(null);
   const [offset, setOffset] = useState(0);
+  function toggleReaction(emoji) {
+    setReactions((current) => {
+      const next = current.includes(emoji) ? current.filter((item) => item !== emoji) : [...current, emoji];
+      try { localStorage.setItem(`cloudchat-reactions:${conv.id}:${msg.id}`, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    setReactionOpen(false);
+  }
   function replyToMessage() {
     if (msg.deletedInfo) return;
     const senderName = String(msg.senderId) === String(myId) ? useAuth.getState().user?.username : useChat.getState().members[String(conv.id)]?.find((u) => String(u.id) === String(msg.senderId))?.username ?? conv.others?.find((u) => String(u.id) === String(msg.senderId))?.username;
@@ -312,6 +331,10 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
   const members = useChat((s) => s.members[String(conv.id)]);
   const originalUsername = useAuth((s) => s.user?.username);
   const username = memberName(conv.id,myId,originalUsername);
+  const missionVoice = useMemo(() => voiceOf(msg.content), [msg.content]);
+  const missionTask = useMemo(() => taskOf(msg.content), [msg.content]);
+  const missionPoll = useMemo(() => pollOf(msg.content), [msg.content]);
+  const missionCard = missionVoice || missionTask || missionPoll;
   const quote = parseReply(msg.content);
   const parts = conv.type !== 'GROUP' ? [{ text: quote?.text ?? msg.content ?? '' }] : mentionParts(quote?.text ?? msg.content, [...(members ?? []).flatMap((m) => [m.username, m.username?.replaceAll(' ', '_'), memberName(conv.id,m.id,m.username), memberName(conv.id,m.id,m.username)?.replaceAll(' ', '_')]), ...(conv.type === 'GROUP' ? ['Tất cả'] : [])]);
   const mentioned = conv.type === 'GROUP' && !isMine && parts.some((p) => p.name && [username, username?.replaceAll(' ', '_'), originalUsername, originalUsername?.replaceAll(' ', '_'), ...(conv.type === 'GROUP' ? ['Tất cả'] : [])].includes(p.name));
@@ -321,7 +344,7 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
   const isImage = Boolean(attachment && typeInfo(attachment.filename, attachment.contentType).image);
   const canDownload = Boolean(attachment?.downloadUrl);
   const sticker = stickerOf(msg.content);
-  const isText = !attName && !sticker && !special;
+  const isText = !attName && !sticker && !special && !missionCard;
 
   useEffect(() => {
     if (editing) {
@@ -470,9 +493,9 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
           </span>
         )}
 
-        <div data-message-id={msg.id} className="group relative min-w-0" style={{ width: attachment && !isImage && !sticker ? 340 : undefined, maxWidth: leaderMessage ? "78%" : "68%", transform: `translateX(${offset}px)`, transition: offset ? 'none' : 'transform 180ms ease', touchAction: 'pan-y' }}
+        <div data-message-id={msg.id} className="group relative min-w-0" style={{ width: missionCard ? 336 : attachment && !isImage && !sticker ? 340 : undefined, maxWidth: missionCard ? "82%" : leaderMessage ? "78%" : "68%", transform: `translateX(${offset}px)`, transition: offset ? 'none' : 'transform 180ms ease', touchAction: 'pan-y' }}
           onTouchStart={(e) => { if (!tomb && e.touches.length === 1) swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, distance: 0 }; }} onTouchMove={touchMove} onTouchEnd={touchEnd} onTouchCancel={() => { swipe.current = null; setOffset(0); }}>
-          {(scope.community || memberName(conv.id,msg.senderId,null)) && <div className="neb-author"><strong title={(members ?? []).find(m=>String(m.id)===String(msg.senderId))?.username}>{memberName(conv.id,msg.senderId,(members ?? []).find(m=>String(m.id)===String(msg.senderId))?.username??'Thành viên')}</strong>{leaderMessage ? <span className="neb-leader"><CrownSimple size={14} weight="fill"/>Trưởng cộng đồng</span> : subgroupTags.map((g,i)=><span key={g.id} className={i?'neb-dot':'neb-tag'} style={{'--neb-color':g.color}} title={g.title??`Nhóm #${g.roomId}`}>{i?'':g.title??`Nhóm #${g.roomId}`}</span>)}</div>}
+          {(scope.community || groupLeaderMessage || memberName(conv.id,msg.senderId,null)) && <div className="neb-author"><strong title={(members ?? []).find(m=>String(m.id)===String(msg.senderId))?.username}>{memberName(conv.id,msg.senderId,(members ?? []).find(m=>String(m.id)===String(msg.senderId))?.username??'Thành viên')}</strong>{leaderMessage ? <span className="neb-leader"><CrownSimple size={14} weight="fill"/>Trưởng cộng đồng</span> : groupLeaderMessage ? <span className="neb-leader" style={{color:scope.own.color??"var(--text-secondary)"}}><CrownSimple size={14} weight="fill"/>Trưởng nhóm</span> : subgroupTags.map((g,i)=><span key={g.id} className={i?'neb-dot':'neb-tag'} style={{'--neb-color':g.color}} title={g.title??`Nhóm #${g.roomId}`}>{i?'':g.title??`Nhóm #${g.roomId}`}</span>)}</div>}
           {offset > 0 && <span className="reply-swipe-icon" style={{ opacity: Math.min(offset / 50, 1) }}><ArrowUUpLeft size={14} /></span>}
 
           {!tomb && (
@@ -481,6 +504,7 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
               style={{ gap: 2 }}
             >
               <button type="button" className="reply-action flex h-7 w-7 items-center justify-center" aria-label="Trả lời tin nhắn" title="Trả lời" onClick={replyToMessage}><ArrowUUpLeft size={14} /></button>
+              <button type="button" className="reply-action flex h-7 w-7 items-center justify-center" aria-label="Thả cảm xúc" title="Thả cảm xúc" aria-expanded={reactionOpen} onClick={() => setReactionOpen((open) => !open)}><Smiley size={16} /></button>
               <button type="button" className="reply-action flex h-7 w-7 items-center justify-center" title="Chuyển tiếp" aria-label="Chuyển tiếp" onClick={()=>setForwardOpen(true)}><ShareFat size={16}/></button>
               {isMine && isText && (
                 <button
@@ -520,6 +544,12 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
             </div>
           )}
 
+          {reactionOpen && <div className="u077-pop" role="dialog" aria-label="Chọn cảm xúc" onKeyDown={(event) => { if (event.key === 'Escape') setReactionOpen(false); }}>
+            <small>Cảm xúc thường dùng</small>
+            <div className="u077-grid">{['❤️','😂','😮','😢','😡','👍','👎','🎉','🙏','😍','👏','🔥'].map((emoji) => <button type="button" key={emoji} aria-label={`Thả ${emoji}`} aria-pressed={reactions.includes(emoji)} onClick={() => toggleReaction(emoji)}>{emoji}</button>)}</div>
+          </div>}
+          {reactions.length > 0 && <div className="u077-rx" role="group" aria-label="Cảm xúc của bạn">{reactions.map((emoji) => <button key={emoji} type="button" className="u077-chip" aria-pressed="true" onClick={() => toggleReaction(emoji)}><span>{emoji}</span><b>1</b></button>)}<button type="button" className="u077-add" aria-label="Thêm cảm xúc" onClick={() => setReactionOpen(true)}><Smiley size={14}/></button></div>}
+
           {tomb ? (
 
             <div
@@ -543,13 +573,13 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
               onDragEnd={endForward}
               style={{
                 minWidth: 42,
-                background: (isImage || sticker) ? "transparent" : isMine ? "var(--bubble-me-bg)" : "var(--bubble-them-bg)",
+                background: (isImage || sticker || missionCard) ? "transparent" : isMine ? "var(--bubble-me-bg)" : "var(--bubble-them-bg)",
                 color: isMine ? "var(--bubble-me-text)" : "var(--bubble-them-text)",
-                border: (isImage || sticker) ? "none" : `1px solid ${isMine ? "var(--bubble-me-border)" : "var(--bubble-them-border)"}`,
-                borderRadius: (isImage || sticker) ? 0 : isMine ? "8px 8px 4px 8px" : "8px 8px 8px 4px",
+                border: (isImage || sticker || missionCard) ? "none" : `1px solid ${isMine ? "var(--bubble-me-border)" : "var(--bubble-them-border)"}`,
+                borderRadius: (isImage || sticker || missionCard) ? 0 : isMine ? "8px 8px 4px 8px" : "8px 8px 8px 4px",
                 borderLeft: leaderMessage ? "2px solid #F59E0B" : subgroupTags[0] ? `3px solid ${subgroupTags[0].color}` : mentioned ? "2px solid var(--accent)" : undefined,
                 outline: leaderMessage && !sticker && !isImage ? "1px solid #F59E0B" : undefined,
-                padding: special ? 0 : (isImage || sticker) ? 0 : leaderMessage ? "12px 16px" : attachment ? "6px" : "7px 12px",
+                padding: special || missionCard ? 0 : (isImage || sticker) ? 0 : leaderMessage ? "12px 16px" : attachment ? "6px" : "7px 12px",
                 fontWeight: leaderMessage ? 600 : undefined,
                 fontSize: leaderMessage ? "15.5px" : "14px",
                 lineHeight: "1.45",
@@ -558,7 +588,7 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
               }}
             >
               {quote && <button type="button" className="reply-quote" onClick={() => onQuoteJump(quote.originalMessageId)} title="Xem tin nhắn gốc"><strong className="block truncate">{quote.senderName}</strong><ReplyContent reply={quote} conversationId={conv.id} /></button>}
-              {special ? <NebulaCard message={msg} parsed={special} conv={conv}/> : sticker ? <img src={sticker.src} alt={sticker.name} title={sticker.name} width={128} height={128} className="chat-sticker" /> : attachment ? (
+              {special ? <NebulaCard message={msg} parsed={special} conv={conv}/> : missionVoice ? <VoiceBubble msg={msg} conv={conv} isMine={isMine} /> : missionTask ? <TaskCard msg={msg} conv={conv} /> : missionPoll ? <PollCard msg={msg} conv={conv} /> : sticker ? <img src={sticker.src} alt={sticker.name} title={sticker.name} width={128} height={128} className="chat-sticker" /> : attachment ? (
                 isImage ? (
                   attachment.downloadUrl ? (
                     <AttachmentImage
@@ -750,7 +780,7 @@ export default function MessageList({
     );
   }
 
-  const rows = withClusterFlags(list.filter(m => !nebulaMessage(m.content)?.hidden));
+  const rows = withClusterFlags(list.filter(m => !nebulaMessage(m.content)?.hidden && !isVoiceCarrier(m.content)));
 
   return (
     <div

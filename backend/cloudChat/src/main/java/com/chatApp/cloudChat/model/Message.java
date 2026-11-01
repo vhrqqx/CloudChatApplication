@@ -34,6 +34,11 @@ public class Message {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private MessageType messageType;
+    @Column(nullable = false)
+    private boolean deleted = false;
+    private Long deletedById;
+    @Column(length = 80)
+    private String deletedByName;
 
     protected Message() {}
 
@@ -47,6 +52,17 @@ public class Message {
     public void addAttachment(Attachment attachment) {
         attachments.add(attachment);
     }
+
+    public void markDeleted(Long userId, String username) {
+        this.deleted = true;
+        this.deletedById = userId;
+        this.deletedByName = username;
+        this.content = null;
+        this.attachments.clear();
+    }
+    public boolean isDeleted() { return deleted; }
+    public Long getDeletedById() { return deletedById; }
+    public String getDeletedByName() { return deletedByName; }
 
     public Long getMessageId() {
         return id;
