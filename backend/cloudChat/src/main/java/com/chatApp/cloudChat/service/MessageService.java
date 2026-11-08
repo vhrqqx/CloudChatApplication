@@ -20,22 +20,23 @@ import com.chatApp.cloudChat.exception.MessageNotFoundException;
 import com.chatApp.cloudChat.model.Message;
 import com.chatApp.cloudChat.repository.MessagesRepo;
 
-
-
-
 @Service
 public class MessageService {
+    private final AccountPolicyService accountPolicies;
     private final MessagesRepo messagesRepo;
     private final ConversationRepo conversationRepo;
     private final ConversationMemberService conversationMemberService;
     private final UsersRepo usersRepo;
     private final ConversationPurgeService purgeService;
-    public MessageService(MessagesRepo messagesRepo, ConversationRepo conversationRepo, ConversationMemberService conversationMemberService, UsersRepo usersRepo, ConversationPurgeService purgeService) {
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    public MessageService(MessagesRepo messagesRepo, ConversationRepo conversationRepo, ConversationMemberService conversationMemberService, UsersRepo usersRepo, ConversationPurgeService purgeService, org.springframework.context.ApplicationEventPublisher eventPublisher, AccountPolicyService accountPolicies) {
         this.messagesRepo = messagesRepo;
+        this.accountPolicies = accountPolicies;
         this.conversationRepo = conversationRepo;
         this.conversationMemberService = conversationMemberService;
         this.usersRepo = usersRepo;
         this.purgeService = purgeService;
+        this.eventPublisher = eventPublisher;
     }
     @Transactional(readOnly = true)
     public MessageResponse findByMessageId(Long id, Long conversationId, Long userId) {
@@ -45,6 +46,7 @@ public class MessageService {
     }
     @Transactional
     public MessageResponse sendMessage(Long conversationId, Long senderId, SendMessageRequest request) {
+        accountPolicies.requireConversationAllowed(conversationId, senderId);
         if (!conversationMemberService.isMember(conversationId, senderId)) throw new AccessDeniedException("Bạn không phải là thành viên của cuộc trò chuyện này!");
         Conversation conversation = conversationRepo.findById(conversationId).orElseThrow(() -> new ConversationNotFoundException("Không tìm thấy cuộc hội thoại " + conversationId));
         User sender = usersRepo.findByIdAndIsDeletedFalse(senderId).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng + " + senderId));
@@ -71,9 +73,15 @@ public class MessageService {
         boolean isSender = message.getSenderId().equals(currentUserId);
         boolean isAdmin = conversationMemberService.isAdmin(message.getConversationId(), currentUserId);
         if (!isSender && !isAdmin) throw new AccessDeniedException("Bạn không có quyền để làm điều này!");
-        // Storage-aware delete: the attachment rows cascade away with the message, so the
-        // stored objects must be removed too or they become permanent, unidentifiable orphans.
-        purgeService.purgeMessageData(message);
+        if (message.isDeleted()) return;
+        User deleter = usersRepo.findById(currentUserId).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng."));
+        // Keep a tombstone in history for every participant, while removing content and
+        // attachment rows/objects so the deleted message cannot be recovered from the UI.
+        message.markDeleted(currentUserId, deleter.getUsername());
+        purgeService.purgeMessageAttachments(message);
+
+        eventPublisher.publishEvent(new com.chatApp.cloudChat.event.MessageDeletedEvent(
+                message.getConversationId(), messageId, currentUserId));
     }
     @Transactional(readOnly = true)
     public Page<MessageResponse> getMessageByConversation(Long conversationId, Long currentUserId, Pageable pageable) {
