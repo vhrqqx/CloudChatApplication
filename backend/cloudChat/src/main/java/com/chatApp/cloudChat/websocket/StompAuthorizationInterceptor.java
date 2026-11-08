@@ -53,6 +53,13 @@ public class StompAuthorizationInterceptor implements ChannelInterceptor {
             return message;
         }
 
+        if (accessor.getCommand() == null) {
+            return message; // Heartbeat, not an application action.
+        }
+        if ((accessor.getCommand() == StompCommand.SEND || accessor.getCommand() == StompCommand.SUBSCRIBE)
+                && !tokenAuthenticator.isCurrent(accessor.getUser())) {
+            throw new MessagingException("Expired or revoked STOMP session");
+        }
         switch (accessor.getCommand()) {
             case CONNECT -> {
                 Authentication authentication = tokenAuthenticator.authenticate(
@@ -83,14 +90,19 @@ public class StompAuthorizationInterceptor implements ChannelInterceptor {
         try {
             AppUserPrincipal user = StompUsers.userOf(accessor.getUser());
             String destination = accessor.getDestination();
-            if (destination != null && destination.startsWith(CONVERSATION_TOPIC_PREFIX)) {
+            if ("/topic/presence".equals(destination) || "/user/queue/errors".equals(destination)) {
+                return;
+            }
+            if (destination != null && destination.matches("/topic/conversation/[1-9][0-9]*")) {
                 Long conversationId = Long.parseLong(
                         destination.substring(CONVERSATION_TOPIC_PREFIX.length()));
                 if (!memberService.isMember(conversationId, user.getId())) {
                     throw new AccessDeniedException(
                             "You are not a member of conversation " + conversationId);
                 }
+                return;
             }
+            throw new MessagingException("Subscription destination is not allowed");
         } catch (AccessDeniedException ex) {
             // The interceptor's client-facing contract is MessagingException; a raw
             // AccessDeniedException escapes through the noisy fallthrough path instead.

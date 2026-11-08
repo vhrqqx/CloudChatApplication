@@ -72,6 +72,7 @@ public class UserService {
         // Invalidate every outstanding access token: tokens carry the credential generation
         // ("ver" claim) and are re-checked against this counter on every request.
         user.bumpTokenVersion();
+        eventPublisher.publishEvent(new SessionRevocationEvent(userId));
     }
     @Transactional
     public void deleteByUserId(Long id) {

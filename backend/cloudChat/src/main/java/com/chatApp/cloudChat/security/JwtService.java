@@ -79,7 +79,11 @@ public class JwtService {
         if (!(rawVersion instanceof Number version)) {
             throw new JwtException("Token is missing the credential version claim");
         }
-        return new VerifiedToken(Long.valueOf(claims.getSubject()), version.longValue());
+        if (claims.getExpiration() == null) {
+            throw new JwtException("Token is missing expiration");
+        }
+        return new VerifiedToken(Long.valueOf(claims.getSubject()), version.longValue(),
+                claims.getExpiration().toInstant());
     }
 
     public record IssuedToken(String token, Instant expiresAt) {
@@ -90,6 +94,6 @@ public class JwtService {
      * {@link #tokenVersion()} against the user row's current value to reject tokens from an
      * earlier credential generation.
      */
-    public record VerifiedToken(Long userId, long tokenVersion) {
+    public record VerifiedToken(Long userId, long tokenVersion, Instant expiresAt) {
     }
 }

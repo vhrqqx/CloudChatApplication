@@ -1,5 +1,8 @@
 package com.chatApp.cloudChat.websocket;
 
+import java.time.Instant;
+import java.security.Principal;
+
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -44,11 +47,29 @@ public class TokenAuthenticator {
                     // deletion) is rejected here — revocation outlives the 12h TTL.
                     .filter(user -> user.getTokenVersion() == verified.tokenVersion())
                     .map(AppUserPrincipal::new)
-                    .map(user -> UsernamePasswordAuthenticationToken.authenticated(
-                            user, null, user.getAuthorities()))
+                    .map(user -> {
+                        var authentication = UsernamePasswordAuthenticationToken.authenticated(
+                                user, null, user.getAuthorities());
+                        authentication.setDetails(verified.expiresAt());
+                        return authentication;
+                    })
                     .orElse(null);
         } catch (JwtException | IllegalArgumentException ex) {
             return null;
         }
+    }
+
+    /** Revalidate pinned socket identities without retaining the bearer token. */
+    public boolean isCurrent(Principal principal) {
+        if (!(principal instanceof Authentication authentication)
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof AppUserPrincipal user)
+                || !(authentication.getDetails() instanceof Instant expiresAt)
+                || !expiresAt.isAfter(Instant.now())) {
+            return false;
+        }
+        return usersRepo.findByIdAndIsDeletedFalse(user.getId())
+                .filter(current -> current.getTokenVersion() == user.getTokenVersion())
+                .isPresent();
     }
 }

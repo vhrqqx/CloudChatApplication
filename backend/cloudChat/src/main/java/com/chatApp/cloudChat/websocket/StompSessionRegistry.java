@@ -2,16 +2,24 @@ package com.chatApp.cloudChat.websocket;
 
 import java.io.IOException;
 import java.security.Principal;
+import java.time.Instant;
 import java.util.Set;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
@@ -47,6 +55,16 @@ public class StompSessionRegistry implements WebSocketHandlerDecoratorFactory {
     private final ConcurrentMap<Long, Set<String>> sessionIdsByUserId = new ConcurrentHashMap<>();
     // session id -> user id (for disconnect cleanup)
     private final ConcurrentMap<String, Long> userIdBySessionId = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, Authentication> identities = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, ScheduledFuture<?>> expirationTasks = new ConcurrentHashMap<>();
+    private final TokenAuthenticator tokenAuthenticator;
+    private final TaskScheduler expirationScheduler;
+
+    public StompSessionRegistry(TokenAuthenticator tokenAuthenticator,
+            @Qualifier("sessionExpirationScheduler") TaskScheduler expirationScheduler) {
+        this.tokenAuthenticator = tokenAuthenticator;
+        this.expirationScheduler = expirationScheduler;
+    }
 
     @EventListener
     public void onStompConnected(SessionConnectedEvent event) {
@@ -62,6 +80,20 @@ public class StompSessionRegistry implements WebSocketHandlerDecoratorFactory {
         userIdBySessionId.put(sessionId, user.getId());
         sessionIdsByUserId.computeIfAbsent(user.getId(), k -> ConcurrentHashMap.newKeySet())
                 .add(sessionId);
+        identities.put(sessionId, authentication);
+        // Check again after registration: a password change may have committed during CONNECT.
+        if (!tokenAuthenticator.isCurrent(authentication)) {
+            closeSession(sessionId);
+            return;
+        }
+        Instant expiresAt = (Instant) authentication.getDetails();
+        ScheduledFuture<?> task = expirationScheduler.schedule(() -> closeSession(sessionId), expiresAt);
+        if (task != null) {
+            expirationTasks.put(sessionId, task);
+            if (!sessionsById.containsKey(sessionId)) {
+                cancelExpiration(sessionId);
+            }
+        }
     }
 
     /**
@@ -75,17 +107,43 @@ public class StompSessionRegistry implements WebSocketHandlerDecoratorFactory {
             return;
         }
         for (String sessionId : sessionIds) {
-            userIdBySessionId.remove(sessionId);
-            WebSocketSession session = sessionsById.remove(sessionId);
-            if (session != null && session.isOpen()) {
-                try {
-                    session.close(CloseStatus.GOING_AWAY);
-                } catch (IOException e) {
-                    // Closing is best-effort; cleanup for the remaining maps happens on the
-                    // close callback either way.
-                    log.debug("Failed to close revoked session {}: {}", sessionId, e.toString());
-                }
+            closeSession(sessionId);
+        }
+    }
+
+    private void closeSession(String sessionId) {
+        WebSocketSession session = sessionsById.get(sessionId);
+        forget(sessionId);
+        if (session != null && session.isOpen()) {
+            try {
+                session.close(CloseStatus.GOING_AWAY);
+            } catch (IOException e) {
+                log.debug("Failed to close revoked session {}: {}", sessionId, e.toString());
             }
+        }
+    }
+
+    /** Block delivery too, including passive subscribers and sockets racing revocation. */
+    public boolean allowOutbound(Message<?> message) {
+        if (SimpMessageHeaderAccessor.getMessageType(message.getHeaders()) != SimpMessageType.MESSAGE) {
+            return true;
+        }
+        String sessionId = SimpMessageHeaderAccessor.getSessionId(message.getHeaders());
+        if (sessionId == null) {
+            return false;
+        }
+        Authentication identity = identities.get(sessionId);
+        if (!tokenAuthenticator.isCurrent(identity)) {
+            closeSession(sessionId);
+            return false;
+        }
+        return true;
+    }
+
+    private void cancelExpiration(String sessionId) {
+        ScheduledFuture<?> task = expirationTasks.remove(sessionId);
+        if (task != null) {
+            task.cancel(false);
         }
     }
 
@@ -94,6 +152,8 @@ public class StompSessionRegistry implements WebSocketHandlerDecoratorFactory {
             return;
         }
         sessionsById.remove(sessionId);
+        identities.remove(sessionId);
+        cancelExpiration(sessionId);
         Long userId = userIdBySessionId.remove(sessionId);
         if (userId != null) {
             Set<String> sessionIds = sessionIdsByUserId.get(userId);
@@ -106,7 +166,7 @@ public class StompSessionRegistry implements WebSocketHandlerDecoratorFactory {
         }
     }
 
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSessionRevocation(SessionRevocationEvent event) {
         closeAllSessions(event.userId());
     }
