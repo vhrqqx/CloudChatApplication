@@ -24,9 +24,13 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.chatApp.cloudChat.security.JwtAuthenticationFilter;
+import com.chatApp.cloudChat.security.RateLimitFilter;
+import com.chatApp.cloudChat.security.RequestRateLimiter;
 import com.chatApp.cloudChat.security.RestAccessDeniedHandler;
 import com.chatApp.cloudChat.security.RestAuthenticationEntryPoint;
 import com.chatApp.cloudChat.websocket.TokenAuthenticator;
+
+import tools.jackson.databind.ObjectMapper;
 
 @Configuration
 @EnableWebSecurity
@@ -46,11 +50,14 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain apiChain(HttpSecurity http,
                                         TokenAuthenticator tokenAuthenticator,
+                                        RequestRateLimiter requestRateLimiter,
+                                        ObjectMapper objectMapper,
                                         RestAuthenticationEntryPoint entryPoint,
                                         RestAccessDeniedHandler deniedHandler) throws Exception {
-        // The filter is not a bean on purpose: Boot would register it in the servlet container
-        // as well, running it twice per request.
+        // Filters are not beans on purpose: Boot would register them in the servlet container
+        // as well, running them twice per request.
         JwtAuthenticationFilter jwtFilter = new JwtAuthenticationFilter(tokenAuthenticator);
+        RateLimitFilter rateLimitFilter = new RateLimitFilter(requestRateLimiter, objectMapper);
 
         http
                 // Correct only because the token travels in the Authorization header.
@@ -69,7 +76,8 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(deniedHandler))
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(rateLimitFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

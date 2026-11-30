@@ -45,6 +45,7 @@ public class R2FileStorage implements FileStorage {
                             .bucket(bucket)
                             .key(objectKey)
                             .contentType(contentType)
+                            .contentDisposition("attachment")
                             .contentLength(file.getSize())
                             .build(),
                     RequestBody.fromInputStream(in, file.getSize()));

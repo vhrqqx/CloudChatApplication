@@ -45,8 +45,8 @@ public class DirectConversationService {
         members.saveAll(List.of(new ConversationMember(conversation, first, MemberRole.MEMBER),
                 new ConversationMember(conversation, second, MemberRole.MEMBER)));
         members.flush();
-        for (Long targetId : List.of(a, b)) events.publishEvent(new ContactEvent(Map.of(
-                "kind", "conversation", "targetId", targetId, "conversationId", conversation.getConversationId())));
+        for (Long targetId : List.of(a, b)) events.publishEvent(new ContactEvent(targetId, Map.of(
+                "kind", "conversation", "conversationId", conversation.getConversationId())));
         return conversation;
     }
 }

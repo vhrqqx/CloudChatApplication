@@ -93,9 +93,7 @@ public class ConversationMemberService {
 
     @Transactional
     public void removeMember(Long conversationId, Long currentUserId, Long targetUserId) {
-        if (!isAdmin(conversationId, currentUserId)) {
-            throw new AccessDeniedException("Chỉ quản trị viên mới có quyền xóa thành viên khỏi nhóm");
-        }
+
 
         if (currentUserId.equals(targetUserId)) {
             throw new AccessDeniedException("Không thể tự xóa chính mình khỏi nhóm, vui lòng dùng chức năng rời nhóm");
@@ -103,6 +101,9 @@ public class ConversationMemberService {
 
         // Serialize against concurrent lifecycle changes and always decide on the locked state.
         List<ConversationMember> lockedMembers = conversationMemberRepo.findAllByConversationIdForUpdate(conversationId);
+        if (lockedMembers.stream().noneMatch(m -> m.getUserId().equals(currentUserId) && m.getRole() == MemberRole.ADMIN)) {
+            throw new AccessDeniedException("Chỉ quản trị viên mới có quyền xóa thành viên khỏi nhóm");
+        }
         ConversationMember member = lockedMembers.stream()
                 .filter(m -> m.getUserId().equals(targetUserId))
                 .findFirst()
@@ -161,15 +162,16 @@ public class ConversationMemberService {
     // Quản lý Vai trò & Phân quyền
     @Transactional
     public MemberResponse changeRole(Long conversationId, Long currentUserId, Long targetUserId, MemberRole newRole) {
-        if (!isAdmin(conversationId, currentUserId)) {
-            throw new AccessDeniedException("Chỉ quản trị viên mới có quyền thay đổi vai trò của thành viên");
-        }
+
 
         // Locked list: the last-admin guard must count against serialized committed state,
         // otherwise concurrent demotions (two admins demoting each other) can leave the
         // group without any admin. Refuses removing the group's last admin role regardless
         // of who is demoting whom.
         List<ConversationMember> lockedMembers = conversationMemberRepo.findAllByConversationIdForUpdate(conversationId);
+        if (lockedMembers.stream().noneMatch(m -> m.getUserId().equals(currentUserId) && m.getRole() == MemberRole.ADMIN)) {
+            throw new AccessDeniedException("Chỉ quản trị viên mới có quyền thay đổi vai trò của thành viên");
+        }
         ConversationMember targetMember = lockedMembers.stream()
                 .filter(m -> m.getUserId().equals(targetUserId))
                 .findFirst()
@@ -202,8 +204,15 @@ public class ConversationMemberService {
         target.setRole(MemberRole.ADMIN);
         current.setRole(MemberRole.MEMBER);
         conversationMemberRepo.flush();
-        for (ConversationMember member : locked) eventPublisher.publishEvent(new com.chatApp.cloudChat.event.ContactEvent(Map.of(
-                "kind", "rolesChanged", "targetId", member.getUserId(), "conversationId", conversationId)));
+        // Transfer the community designation in the same transaction as membership roles.
+        nebulaRepo.locked("meta-" + conversationId).ifPresent(meta -> {
+            Map<String, Object> data = new java.util.LinkedHashMap<>(json.readValue(meta.payload, Map.class));
+            data.put("leaderId", targetUserId);
+            meta.payload = json.writeValueAsString(data);
+            nebulaRepo.save(meta);
+        });
+        for (ConversationMember member : locked) eventPublisher.publishEvent(new com.chatApp.cloudChat.event.ContactEvent(member.getUserId(), Map.of(
+                "kind", "rolesChanged", "conversationId", conversationId)));
     }
 
     // Tìm kiếm thành viên và cuộc trò chuyện

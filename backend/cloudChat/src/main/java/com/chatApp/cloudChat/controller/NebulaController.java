@@ -8,7 +8,7 @@ import java.util.*;
 public class NebulaController {
  private final NebulaService service;
  public NebulaController(NebulaService service){this.service=service;}
- @GetMapping public List<Map<String,Object>> list(@AuthenticationPrincipal AppUserPrincipal u){return service.list(u.getId());}
+ @GetMapping public List<Map<String,Object>> list(@AuthenticationPrincipal AppUserPrincipal u, @RequestParam(defaultValue="") String after){return service.list(u.getId(), after);}
  @PostMapping public Map<String,Object> create(@RequestBody Map<String,Object> body,@AuthenticationPrincipal AppUserPrincipal u){return service.create(u.getId(),body);}
  @PatchMapping("/{id}") public Map<String,Object> update(@PathVariable String id,@RequestBody Map<String,Object> body,@AuthenticationPrincipal AppUserPrincipal u){return service.update(u.getId(),id,body);}
 }

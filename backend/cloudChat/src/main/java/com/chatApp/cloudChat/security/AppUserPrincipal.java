@@ -12,9 +12,8 @@ import com.chatApp.cloudChat.model.User;
 /**
  * The authenticated user.
  *
- * <p>{@link #getUsername()} returns the email on purpose: it is the login identifier, and
- * {@code Authentication.getName()} returns whatever this method returns. The human-facing
- * display name is {@link #getDisplayName()}.
+ * <p>{@link #getUsername()} returns the email for password authentication. Bearer sessions
+ * use the account id as their routing name. The display name is {@link #getDisplayName()}.
  */
 public class AppUserPrincipal implements UserDetails {
 

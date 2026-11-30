@@ -14,9 +14,11 @@ import com.chatApp.cloudChat.DTO.LoginResponse;
 import com.chatApp.cloudChat.DTO.RegisterRequest;
 import com.chatApp.cloudChat.DTO.UserResponse;
 import com.chatApp.cloudChat.security.AppUserPrincipal;
+import com.chatApp.cloudChat.security.AuthRateLimiter;
 import com.chatApp.cloudChat.service.AuthService;
 import com.chatApp.cloudChat.service.UserService;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 @RestController
@@ -25,10 +27,15 @@ public class AuthController {
 
     private final AuthService authService;
     private final UserService userService;
+    private final AuthRateLimiter rateLimiter;
 
-    public AuthController(AuthService authService, UserService userService) {
+    /**
+     * Constructs the auth controller with authentication, user, and rate-limiting services.
+     */
+    public AuthController(AuthService authService, UserService userService, AuthRateLimiter rateLimiter) {
         this.authService = authService;
         this.userService = userService;
+        this.rateLimiter = rateLimiter;
     }
 
     /**
@@ -39,12 +46,22 @@ public class AuthController {
      * A global lock is fine here: registration is low-frequency and the database is
      * single-node by design.
      */
-    private static final Object REGISTRATION_LOCK = new Object();
+    private static final java.util.concurrent.Semaphore REGISTRATION_SLOT = new java.util.concurrent.Semaphore(1);
 
+    /**
+     * Registers a new account after enforcing the per-IP rate limit and single-slot serialization.
+     * Uses {@code getRemoteAddr()} directly so clients cannot spoof {@code X-Forwarded-For} unless
+     * a trusted reverse proxy is configured via {@code server.forward-headers-strategy}.
+     */
     @PostMapping("/register")
-    public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest request) {
-        synchronized (REGISTRATION_LOCK) {
+    public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest request,
+                                         HttpServletRequest httpRequest) {
+        rateLimiter.checkRegister(httpRequest.getRemoteAddr());
+        if (!REGISTRATION_SLOT.tryAcquire()) return ResponseEntity.status(429).header("Retry-After", "1").build();
+        try {
             userService.registerUser(request);
+        } finally {
+            REGISTRATION_SLOT.release();
         }
         // Uniform response: identical whether or not the email was already registered — no
         // Location header (it used to carry the new id, another existence tell). Validation
@@ -53,8 +70,13 @@ public class AuthController {
         return ResponseEntity.accepted().build();
     }
 
+    /**
+     * Authenticates a user and issues a JWT after enforcing per-IP and per-email rate limits.
+     */
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request,
+                                               HttpServletRequest httpRequest) {
+        rateLimiter.checkLogin(httpRequest.getRemoteAddr(), request.userEmail());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(authService.login(request));
@@ -66,7 +88,8 @@ public class AuthController {
     }
     
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout() {
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal AppUserPrincipal principal) {
+        userService.revokeSessions(principal.getId(), principal.getTokenVersion());
         return ResponseEntity.noContent().build();
     }
 }

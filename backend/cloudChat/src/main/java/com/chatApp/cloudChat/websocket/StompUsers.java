@@ -10,9 +10,7 @@ import com.chatApp.cloudChat.security.AppUserPrincipal;
 /**
  * Resolves the {@link AppUserPrincipal} out of the STOMP session identity.
  *
- * <p>{@code Authentication.getName()} equals the email (see
- * {@code AppUserPrincipal.getUsername()}), which is also the name every user-destination call
- * must use. This helper is for when you need the user id instead.
+ * <p>Bearer authentication uses the account id for STOMP user destinations.
  */
 public final class StompUsers {
 

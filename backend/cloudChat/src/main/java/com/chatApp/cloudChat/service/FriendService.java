@@ -85,14 +85,13 @@ public class FriendService {
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("kind", "request");
-        payload.put("targetId", request.receiverId());
         payload.put("requestId", saved.getId());
         payload.put("senderId", senderId);
         payload.put("senderName", sender.getUsername());
         payload.put("sourceConversationId", request.sourceConversationId());
         payload.put("sourceName", sourceName);
         payload.put("createdAt", saved.getCreatedAt());
-        eventPublisher.publishEvent(new ContactEvent(payload));
+        eventPublisher.publishEvent(new ContactEvent(request.receiverId(), payload));
 
         return saved.getId().toString();
     }
@@ -139,7 +138,6 @@ public class FriendService {
         Long senderId = fr.getSenderId();
         friendRepo.delete(fr);
         publish("declined", senderId, Map.of(
-                "targetId", receiverId,
                 "requestId", requestId));
     }
 
@@ -152,7 +150,6 @@ public class FriendService {
         }
         friendRepo.delete(fr);
         publish("cancelled", fr.getReceiverId(), Map.of(
-                "targetId", senderId,
                 "requestId", requestId));
     }
 
@@ -219,9 +216,8 @@ public class FriendService {
     private void publish(String kind, Long targetId, Map<String, Object> extra) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("kind", kind);
-        payload.put("targetId", targetId);
         payload.putAll(extra);
-        eventPublisher.publishEvent(new ContactEvent(payload));
+        eventPublisher.publishEvent(new ContactEvent(targetId, payload));
     }
 
     private String conversationName(Long conversationId) {

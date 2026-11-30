@@ -1,9 +1,5 @@
 package com.chatApp.cloudChat.websocket;
 
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
-
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -32,7 +28,7 @@ public class OutboundRelay {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onContactEvent(ContactEvent event) {
-        messagingTemplate.convertAndSend("/topic/contacts", (java.lang.Object) event.payload());
+        messagingTemplate.convertAndSendToUser(event.recipientId().toString(), "/queue/contacts", event.payload());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

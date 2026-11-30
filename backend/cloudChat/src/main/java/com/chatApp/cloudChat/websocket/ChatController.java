@@ -16,6 +16,7 @@ import com.chatApp.cloudChat.DTO.MessageResponse;
 import com.chatApp.cloudChat.model.User;
 import com.chatApp.cloudChat.repository.UsersRepo;
 import com.chatApp.cloudChat.security.AppUserPrincipal;
+import com.chatApp.cloudChat.security.RequestRateLimiter;
 import com.chatApp.cloudChat.service.ConversationMemberService;
 import com.chatApp.cloudChat.service.MessageService;
 
@@ -31,19 +32,28 @@ import jakarta.validation.Valid;
 @Controller
 public class ChatController {
 
+    private static final int MESSAGE_SEND_LIMIT_PER_MIN = 60;
+    private static final int TYPING_LIMIT_PER_MIN = 30;
+
     private final MessageService messageService;
     private final ConversationMemberService memberService;
     private final SimpMessagingTemplate messagingTemplate;
     private final UsersRepo usersRepo;
+    private final RequestRateLimiter rateLimiter;
 
+    /**
+     * Constructs the STOMP chat controller with messaging, membership, user lookup, and rate limiting.
+     */
     public ChatController(MessageService messageService,
                           ConversationMemberService memberService,
                           SimpMessagingTemplate messagingTemplate,
-                          UsersRepo usersRepo) {
+                          UsersRepo usersRepo,
+                          RequestRateLimiter rateLimiter) {
         this.messageService = messageService;
         this.memberService = memberService;
         this.messagingTemplate = messagingTemplate;
         this.usersRepo = usersRepo;
+        this.rateLimiter = rateLimiter;
     }
 
     /**
@@ -51,26 +61,26 @@ public class ChatController {
      * {@code @DestinationVariable} values, so the message lands exactly on
      * {@code /topic/conversation/<id>} with no manual template plumbing.
      *
-     * <p>Fires after the service transaction commits: an early subscriber that immediately
-     * re-fetches history over REST will see the row.
+     * <p>Enforces the shared per-user message rate limit before persisting and broadcasting.
      */
     @MessageMapping("/chat/{conversationId}")
     @SendTo("/topic/conversation/{conversationId}")
     public MessageResponse send(@DestinationVariable Long conversationId,
                                 @Valid @Payload SendMessageRequest request,
                                 Principal principal) {
-        return messageService.sendMessage(conversationId, StompUsers.userOf(principal).getId(), request);
+        Long userId = StompUsers.userOf(principal).getId();
+        rateLimiter.check("msg:u:" + userId, MESSAGE_SEND_LIMIT_PER_MIN);
+        return messageService.sendMessage(conversationId, userId, request);
     }
 
     /**
-     * No service stands behind typing, so its checks live here: the user row is re-read like
-     * {@code /app/chat} does (a soft-deleted account's pinned session identity must not keep
-     * broadcasting), then membership. Without either check, a stale or foreign session could
-     * broadcast typing signals into a conversation.
+     * Broadcasts a typing indicator to a conversation after rate-limiting and verifying active membership.
+     * Checks the rate limit before hitting the database so typing floods cannot exhaust DB connections.
      */
     @MessageMapping("/typing/{conversationId}")
     public void typing(@DestinationVariable Long conversationId, Principal principal) {
         AppUserPrincipal sessionUser = StompUsers.userOf(principal);
+        rateLimiter.check("ws:typing:u:" + sessionUser.getId(), TYPING_LIMIT_PER_MIN);
         User user = usersRepo.findByIdAndIsDeletedFalse(sessionUser.getId())
                 .orElseThrow(() -> new AccessDeniedException("Tài khoản này đã bị xóa."));
         if (!memberService.isMember(conversationId, sessionUser.getId())) {

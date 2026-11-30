@@ -2,7 +2,7 @@ package com.chatApp.cloudChat.controller;
 
 import com.chatApp.cloudChat.DTO.UpdatePasswordRequest;
 import com.chatApp.cloudChat.DTO.UpdateUserRequest;
-import com.chatApp.cloudChat.DTO.UserResponse;
+import com.chatApp.cloudChat.DTO.PublicUserResponse;
 import com.chatApp.cloudChat.security.AppUserPrincipal;
 import com.chatApp.cloudChat.service.UserService;
 import jakarta.validation.Valid;
@@ -21,15 +21,18 @@ public class UserController {
         this.userService = userService;
     }
 
-    // Reading another user's public profile is fine; UserResponse never exposes the password.
     @GetMapping("/{id}")
-    public UserResponse getUserById(@PathVariable Long id) {
-        return userService.findByUserIdAndIsDeletedFalse(id);
+    public PublicUserResponse getUserById(@PathVariable Long id) {
+        return userService.findPublicProfile(id);
     }
 
     //Get all users
     @GetMapping
-    public PagedModel<UserResponse> getUsers(Pageable pageable) {
+    public PagedModel<PublicUserResponse> getUsers(Pageable pageable) {
+        if (pageable.getSort().stream().anyMatch(order ->
+                !order.getProperty().equals("id") && !order.getProperty().equals("username"))) {
+            throw new IllegalArgumentException("Chỉ có thể sắp xếp theo ID hoặc tên người dùng.");
+        }
         return new PagedModel<>(userService.getAll(pageable));
     }
 
@@ -40,7 +43,7 @@ public class UserController {
     }
 
     @PatchMapping("/me")
-    public UserResponse updateMyUsername(@AuthenticationPrincipal AppUserPrincipal principal,
+    public PublicUserResponse updateMyUsername(@AuthenticationPrincipal AppUserPrincipal principal,
                                          @Valid @RequestBody UpdateUserRequest request) {
         return userService.updateUsername(principal.getId(), request);
     }

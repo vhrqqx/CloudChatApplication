@@ -47,6 +47,7 @@ public class AttachmentController {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(dl.contentType()))
                 .contentLength(dl.size())
+                .header("X-Content-Type-Options", "nosniff")
                 .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition(dl.filename()))
                 .body(dl.resource());
     }

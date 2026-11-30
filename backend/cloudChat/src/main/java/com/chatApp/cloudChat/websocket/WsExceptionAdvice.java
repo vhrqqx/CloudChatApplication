@@ -7,6 +7,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 
 import com.chatApp.cloudChat.DTO.WsError;
+import com.chatApp.cloudChat.exception.RateLimitExceededException;
 
 /**
  * The messaging-stack analog of {@code GlobalHandleException}.
@@ -28,6 +29,7 @@ public class WsExceptionAdvice {
     public WsError handle(Exception ex) {
         int status = switch (ex) {
             case AccessDeniedException a -> 403;
+            case RateLimitExceededException r -> 429;
             // The messaging one (extends MethodArgumentResolutionException) is thrown by a failed
             // @Valid @Payload. Without this case a blank message — a client error — falls through
             // to the default and comes back as a 500.

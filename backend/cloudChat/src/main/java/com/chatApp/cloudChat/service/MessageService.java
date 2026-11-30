@@ -61,6 +61,7 @@ public class MessageService {
         if (!conversationMemberService.isMember(message.getConversationId(), currentUserId)) throw new MessageNotFoundException("Không tìm thấy tin nhắn với mã" + messageId);
         if (!message.getSenderId().equals(currentUserId)) throw new AccessDeniedException("Bạn chỉ có thể sửa tin nhắn của chính mình!");
         if (message.getMessageType() == MessageType.ATTACHMENT) throw new IllegalArgumentException("Bạn không thể chỉnh sửa tin nhắn đính kèm tệp");
+        if (message.isDeleted()) throw new IllegalStateException("Tin nhắn đã bị thu hồi.");
         message.setContent(request.content());
         return MessageResponse.from(message);
     }
@@ -77,8 +78,9 @@ public class MessageService {
         User deleter = usersRepo.findById(currentUserId).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng."));
         // Keep a tombstone in history for every participant, while removing content and
         // attachment rows/objects so the deleted message cannot be recovered from the UI.
-        message.markDeleted(currentUserId, deleter.getUsername());
+        // Capture storage keys before markDeleted clears the attachment association.
         purgeService.purgeMessageAttachments(message);
+        message.markDeleted(currentUserId, deleter.getUsername());
 
         eventPublisher.publishEvent(new com.chatApp.cloudChat.event.MessageDeletedEvent(
                 message.getConversationId(), messageId, currentUserId));

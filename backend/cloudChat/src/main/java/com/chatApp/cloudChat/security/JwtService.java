@@ -55,7 +55,6 @@ public class JwtService {
         Instant expiresAt = now.plus(ttl);
         String token = Jwts.builder()
                 .subject(principal.getId().toString())
-                .claim("email", principal.getEmail())
                 .claim("ver", principal.getTokenVersion())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))

@@ -15,6 +15,9 @@ public class Message {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private long rowVersion;
     @Column(length = 2000)
     private String content;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

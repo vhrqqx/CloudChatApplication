@@ -48,8 +48,12 @@ public class TokenAuthenticator {
                     .filter(user -> user.getTokenVersion() == verified.tokenVersion())
                     .map(AppUserPrincipal::new)
                     .map(user -> {
-                        var authentication = UsernamePasswordAuthenticationToken.authenticated(
-                                user, null, user.getAuthorities());
+                        var authentication = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()) {
+                            @Override
+                            public String getName() {
+                                return user.getId().toString();
+                            }
+                        };
                         authentication.setDetails(verified.expiresAt());
                         return authentication;
                     })

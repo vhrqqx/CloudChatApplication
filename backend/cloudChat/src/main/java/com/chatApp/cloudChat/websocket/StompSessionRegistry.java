@@ -59,9 +59,12 @@ public class StompSessionRegistry implements WebSocketHandlerDecoratorFactory {
     private final ConcurrentMap<String, ScheduledFuture<?>> expirationTasks = new ConcurrentHashMap<>();
     private final TokenAuthenticator tokenAuthenticator;
     private final TaskScheduler expirationScheduler;
+    private final com.chatApp.cloudChat.repository.ConversationMemberRepo members;
 
     public StompSessionRegistry(TokenAuthenticator tokenAuthenticator,
-            @Qualifier("sessionExpirationScheduler") TaskScheduler expirationScheduler) {
+            @Qualifier("sessionExpirationScheduler") TaskScheduler expirationScheduler,
+            com.chatApp.cloudChat.repository.ConversationMemberRepo members) {
+        this.members = members;
         this.tokenAuthenticator = tokenAuthenticator;
         this.expirationScheduler = expirationScheduler;
     }
@@ -78,8 +81,11 @@ public class StompSessionRegistry implements WebSocketHandlerDecoratorFactory {
             return;
         }
         userIdBySessionId.put(sessionId, user.getId());
-        sessionIdsByUserId.computeIfAbsent(user.getId(), k -> ConcurrentHashMap.newKeySet())
-                .add(sessionId);
+        sessionIdsByUserId.compute(user.getId(), (id, existing) -> {
+            Set<String> sessions = existing == null ? ConcurrentHashMap.newKeySet() : existing;
+            sessions.add(sessionId);
+            return sessions;
+        });
         identities.put(sessionId, authentication);
         // Check again after registration: a password change may have committed during CONNECT.
         if (!tokenAuthenticator.isCurrent(authentication)) {
@@ -137,6 +143,16 @@ public class StompSessionRegistry implements WebSocketHandlerDecoratorFactory {
             closeSession(sessionId);
             return false;
         }
+        String destination = SimpMessageHeaderAccessor.getDestination(message.getHeaders());
+        String prefix = "/topic/conversation/";
+        if (destination != null && destination.startsWith(prefix)) {
+            try {
+                long room = Long.parseLong(destination.substring(prefix.length()));
+                return members.existsByConversation_IdAndUser_Id(room, StompUsers.userOf(identity).getId());
+            } catch (NumberFormatException invalidDestination) {
+                return false;
+            }
+        }
         return true;
     }
 
@@ -156,13 +172,10 @@ public class StompSessionRegistry implements WebSocketHandlerDecoratorFactory {
         cancelExpiration(sessionId);
         Long userId = userIdBySessionId.remove(sessionId);
         if (userId != null) {
-            Set<String> sessionIds = sessionIdsByUserId.get(userId);
-            if (sessionIds != null) {
-                sessionIds.remove(sessionId);
-                if (sessionIds.isEmpty()) {
-                    sessionIdsByUserId.remove(userId, sessionIds);
-                }
-            }
+            sessionIdsByUserId.computeIfPresent(userId, (id, sessions) -> {
+                sessions.remove(sessionId);
+                return sessions.isEmpty() ? null : sessions;
+            });
         }
     }
 

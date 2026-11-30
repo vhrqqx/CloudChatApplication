@@ -21,14 +21,35 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 
 @Service
 public class AttachmentService {
+    private static final Map<String, Set<String>> ALLOWED_MIME_TYPES = Map.ofEntries(
+            Map.entry("image/jpeg", Set.of("jpg", "jpeg")),
+            Map.entry("image/png", Set.of("png")),
+            Map.entry("image/gif", Set.of("gif")),
+            Map.entry("image/webp", Set.of("webp")),
+            Map.entry("image/bmp", Set.of("bmp")),
+            Map.entry("image/x-ms-bmp", Set.of("bmp")),
+            Map.entry("application/pdf", Set.of("pdf")),
+            Map.entry("text/plain", Set.of("txt")),
+            // Tika can identify the recording container without distinguishing audio from video.
+            Map.entry("audio/webm", Set.of("webm")),
+            Map.entry("video/webm", Set.of("webm")),
+            Map.entry("audio/ogg", Set.of("ogg", "oga")),
+            Map.entry("application/ogg", Set.of("ogg", "oga")),
+            Map.entry("audio/mp4", Set.of("m4a", "mp4")),
+            Map.entry("video/mp4", Set.of("m4a", "mp4"))
+    );
     private final AccountPolicyService accountPolicies;
     private static final long MAX_FILE_SIZE = 50L * 1024 * 1024;
     private final AttachmentRepo attachmentRepo;
@@ -69,7 +90,8 @@ public class AttachmentService {
 
         return new AttachmentDownload(
                 attachment.getFilename(),
-                attachment.getContentType(),
+                allowedType(attachment.getContentType(), attachment.getFilename())
+                        ? attachment.getContentType() : "application/octet-stream",
                 attachment.getSize(),
                 fileStorage.load(attachment.getObjectKey()));
     }
@@ -86,7 +108,10 @@ public class AttachmentService {
         String safeName = StringUtils.cleanPath(originalFileName).replaceAll("[^A-Za-z0-9._-]", "_");
         String objectKey = "attachments/" + UUID.randomUUID() + "-" + safeName;
         Conversation conversation = conversationRepo.findById(conversationId).orElseThrow(() -> new ConversationNotFoundException("Không tìm thấy cuộc hội thoại " + conversationId));
-        User sender = usersRepo.findById(senderId).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng " + senderId));
+        User sender = usersRepo.locked(senderId).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng " + senderId));
+        if (attachmentRepo.storedBytes(senderId) > 1024L * 1024 * 1024 - file.getSize()) {
+            throw new ExceededFileSizeException("Account attachment quota exceeded.");
+        }
 
         fileStorage.store(file, objectKey, detectedContentType);
         try {
@@ -112,6 +137,9 @@ public class AttachmentService {
         Message message = attachment.getMessage();
         Long currentConversationId = message.getConversationId();
         if (!currentConversationId.equals(conversationId)) throw new IllegalArgumentException("Tệp không thuộc cuộc hội thoại hiện tại!");
+        if (!memberService.isMember(conversationId, currentUserId)) {
+            throw new AttachmentNotFoundException("Không tìm thấy tệp " + id);
+        }
         boolean isSender = message.getSenderId().equals(currentUserId);
         boolean isAdmin = memberService.isAdmin(conversationId, currentUserId);
         if (!isAdmin && !isSender) throw new AccessDeniedException("Bạn không có quyền làm điều này!");
@@ -123,18 +151,31 @@ public class AttachmentService {
         }
     }
 
-    // Hàm kiểm tra nội dung bên trong file
-    public String detectAndValidateMimeType(MultipartFile file, String filename) {
-        Metadata metadata = new Metadata();
-        metadata.set(TikaCoreProperties.RESOURCE_NAME_KEY, filename);
-
-        String mimeType;
-        try (InputStream is = file.getInputStream()) {
-            mimeType = tika.detect(is, metadata);
+    private String detectAndValidateMimeType(MultipartFile file, String filename) {
+        // Detect from bytes. Multipart Content-Type and filename are supplied by the client.
+        try (InputStream input = new BufferedInputStream(file.getInputStream())) {
+            String detectedType = tika.detect(input);
+            if ("application/x-matroska".equals(detectedType) || "video/quicktime".equals(detectedType)) {
+                // Container signatures can be generic. Let Tika refine only these media types.
+                Metadata hint = new Metadata();
+                hint.set(TikaCoreProperties.RESOURCE_NAME_KEY, filename);
+                detectedType = tika.detect(input, hint);
+            }
+            if (!allowedType(detectedType, filename)) {
+                throw new IllegalArgumentException("Định dạng tệp không được phép.");
+            }
+            return detectedType;
         } catch (IOException e) {
             throw new IllegalArgumentException("Không thể đọc được định dạng của file");
         }
-        if (mimeType == null || mimeType.isBlank()) throw new IllegalArgumentException("Không xác định được định dạng của tệp");
-        return mimeType;
+    }
+
+    private static boolean allowedType(String mimeType, String filename) {
+        if (mimeType == null || filename == null) {
+            return false;
+        }
+        int dot = filename.lastIndexOf('.');
+        return dot >= 0 && ALLOWED_MIME_TYPES.getOrDefault(mimeType, Set.of())
+                .contains(filename.substring(dot + 1).toLowerCase(Locale.ROOT));
     }
 }

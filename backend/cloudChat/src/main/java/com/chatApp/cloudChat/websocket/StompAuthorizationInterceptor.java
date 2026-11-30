@@ -1,5 +1,6 @@
 package com.chatApp.cloudChat.websocket;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -12,7 +13,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
+import com.chatApp.cloudChat.exception.RateLimitExceededException;
 import com.chatApp.cloudChat.security.AppUserPrincipal;
+import com.chatApp.cloudChat.security.RequestRateLimiter;
 import com.chatApp.cloudChat.service.ConversationMemberService;
 
 /**
@@ -36,14 +39,31 @@ public class StompAuthorizationInterceptor implements ChannelInterceptor {
 
     private static final String CONVERSATION_TOPIC_PREFIX = "/topic/conversation/";
     private static final String APPLICATION_DESTINATION_PREFIX = "/app/";
+    static final int CONNECT_LIMIT_PER_MIN = 15;
+    static final int SUBSCRIBE_LIMIT_PER_MIN = 60;
 
     private final TokenAuthenticator tokenAuthenticator;
     private final ConversationMemberService memberService;
+    private final RequestRateLimiter rateLimiter;
 
+    /**
+     * Constructs the interceptor with token verification, membership checks, and STOMP rate limiting.
+     */
+    @Autowired
     public StompAuthorizationInterceptor(TokenAuthenticator tokenAuthenticator,
-                                         ConversationMemberService memberService) {
+                                         ConversationMemberService memberService,
+                                         RequestRateLimiter rateLimiter) {
         this.tokenAuthenticator = tokenAuthenticator;
         this.memberService = memberService;
+        this.rateLimiter = rateLimiter;
+    }
+
+    /**
+     * Convenience constructor for unit tests that do not need a custom rate limiter.
+     */
+    StompAuthorizationInterceptor(TokenAuthenticator tokenAuthenticator,
+                                  ConversationMemberService memberService) {
+        this(tokenAuthenticator, memberService, new RequestRateLimiter());
     }
 
     @Override
@@ -67,6 +87,12 @@ public class StompAuthorizationInterceptor implements ChannelInterceptor {
                 if (authentication == null) {
                     throw new MessagingException("Invalid or missing Bearer token");
                 }
+                try {
+                    rateLimiter.check("ws:connect:u:" + StompUsers.userOf(authentication).getId(),
+                            CONNECT_LIMIT_PER_MIN);
+                } catch (RateLimitExceededException ex) {
+                    throw new MessagingException(ex.getMessage(), ex);
+                }
                 accessor.setUser(authentication); // session identity from now on
             }
             case SUBSCRIBE -> checkSubscribe(accessor);
@@ -89,8 +115,10 @@ public class StompAuthorizationInterceptor implements ChannelInterceptor {
     private void checkSubscribe(StompHeaderAccessor accessor) {
         try {
             AppUserPrincipal user = StompUsers.userOf(accessor.getUser());
+            rateLimiter.check("ws:sub:u:" + user.getId(), SUBSCRIBE_LIMIT_PER_MIN);
             String destination = accessor.getDestination();
-            if ("/topic/presence".equals(destination) || "/user/queue/errors".equals(destination)) {
+            if ("/topic/presence".equals(destination) || "/user/queue/errors".equals(destination)
+                    || "/user/queue/contacts".equals(destination)) {
                 return;
             }
             if (destination != null && destination.matches("/topic/conversation/[1-9][0-9]*")) {
@@ -103,7 +131,7 @@ public class StompAuthorizationInterceptor implements ChannelInterceptor {
                 return;
             }
             throw new MessagingException("Subscription destination is not allowed");
-        } catch (AccessDeniedException ex) {
+        } catch (AccessDeniedException | RateLimitExceededException ex) {
             // The interceptor's client-facing contract is MessagingException; a raw
             // AccessDeniedException escapes through the noisy fallthrough path instead.
             throw new MessagingException(ex.getMessage(), ex);

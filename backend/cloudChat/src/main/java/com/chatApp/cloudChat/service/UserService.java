@@ -48,21 +48,21 @@ public class UserService {
         return usersRepo.findByUserEmailAndIsDeletedFalse(email.trim().toLowerCase());
     }
 
-    // For checking the database
-    @Transactional(readOnly = true)
-    public UserResponse findByUserId(Long id) {
-        return usersRepo.findById(id).map(UserResponse::from).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng " + id));
-    }
-
     @Transactional(readOnly = true)
     public UserResponse findByUserIdAndIsDeletedFalse(Long id) {
         return usersRepo.findByIdAndIsDeletedFalse(id).map(UserResponse::from).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng với mã "+ id));
     }
+    @Transactional(readOnly = true)
+    public PublicUserResponse findPublicProfile(Long id) {
+        return usersRepo.findByIdAndIsDeletedFalse(id).map(PublicUserResponse::from)
+                .orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng với mã " + id));
+    }
+
     @Transactional
-    public UserResponse updateUsername(Long id, UpdateUserRequest request) {
+    public PublicUserResponse updateUsername(Long id, UpdateUserRequest request) {
         User user = usersRepo.findById(id).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng với mã "+ id));
         user.setUsername(request.username());
-        return UserResponse.from(user);
+        return PublicUserResponse.from(user);
     }
     @Transactional
     public void updatePassword(UpdatePasswordRequest request, Long userId) {
@@ -83,8 +83,18 @@ public class UserService {
         // keep delivering (e.g. typing broadcasts) until the socket died on its own.
         eventPublisher.publishEvent(new SessionRevocationEvent(user.getId()));
     }
+    @Transactional
+    public void revokeSessions(Long id, long authenticatedVersion) {
+        usersRepo.locked(id)
+                .filter(user -> !user.isDeleted() && user.getTokenVersion() == authenticatedVersion)
+                .ifPresent(user -> {
+                    user.bumpTokenVersion();
+                    eventPublisher.publishEvent(new SessionRevocationEvent(id));
+                });
+    }
+
     @Transactional(readOnly = true)
-    public Page<UserResponse> getAll(Pageable pageable) {
-        return usersRepo.findAllByIsDeletedFalse(pageable).map(UserResponse::from);
+    public Page<PublicUserResponse> getAll(Pageable pageable) {
+        return usersRepo.findAllByIsDeletedFalse(pageable).map(PublicUserResponse::from);
     }
 }
