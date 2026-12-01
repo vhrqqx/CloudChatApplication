@@ -108,6 +108,7 @@ public class FriendService {
             throw new IllegalArgumentException("Lời mời kết bạn đã được xử lý trước đó.");
         }
 
+        accountPolicies.requireUnblocked(fr.getSenderId(), receiverId);
         fr.setStatus(FriendStatus.ACCEPTED);
         fr.setRespondedAt(Instant.now());
         friendRepo.save(fr);

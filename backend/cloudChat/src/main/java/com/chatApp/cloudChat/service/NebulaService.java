@@ -3,6 +3,8 @@ package com.chatApp.cloudChat.service;
 import com.chatApp.cloudChat.model.*;
 import com.chatApp.cloudChat.repository.*;
 import com.chatApp.cloudChat.event.ContactEvent;
+import com.chatApp.cloudChat.exception.ConversationNotFoundException;
+import com.chatApp.cloudChat.exception.NebulaNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.context.ApplicationEventPublisher;
@@ -197,6 +199,27 @@ public class NebulaService {
         resource.visibilityIndexed = true;
     }
 
+    void purgeRoom(Long roomId) {
+        for (NebulaResource resource : repo.lockForRoomPurge(roomId)) {
+            if (roomId.equals(resource.roomId)) {
+                // Entity removal also removes the rows in its @ElementCollection.
+                repo.delete(resource);
+                continue;
+            }
+
+            Map<String, Object> payload = data(resource);
+            List<Long> sharedRooms = ids(payload.get("rooms"));
+            if (sharedRooms.remove(roomId)) {
+                payload.put("rooms", sharedRooms);
+                resource.payload = json.writeValueAsString(payload);
+                indexRooms(resource, payload);
+            } else {
+                // Also repair an index entry with no matching room in the JSON.
+                resource.visibleRooms.remove(roomId);
+            }
+        }
+    }
+
     // Each startup batch commits separately. Re-read under lock to preserve concurrent forwards.
     public boolean indexLegacyBatch() {
         var ids = repo.unindexed(org.springframework.data.domain.PageRequest.of(0, 100));
@@ -289,7 +312,7 @@ public class NebulaService {
         member(room, user);
         accountPolicies.requireConversationAllowed(room, user);
         String type = text(b.get("type"), 20);
-        em.find(Conversation.class, room, LockModeType.PESSIMISTIC_WRITE);
+        lockRoom(room);
         if (type.equals("meta")) {
             NebulaResource r = meta(room);
             Map<String, Object> d = data(r);
@@ -399,8 +422,8 @@ public class NebulaService {
             d.put("color", color);
             d.put("status", "open");
             if (type.equals("recruit")) {
-                long max = number(b.get("maxMembers"));
-                if (max < 3 || max > 50)
+                Long max = number(b.get("maxMembers"));
+                if (max == null || max < 3 || max > 50)
                     throw new IllegalArgumentException("Số thành viên tối đa từ 3 đến 50.");
                 d.put("maxMembers", max);
                 d.put("applicants", List.of(user));
@@ -424,7 +447,17 @@ public class NebulaService {
     }
 
     public Map<String, Object> update(Long user, String id, Map<String, Object> b) {
-        NebulaResource r = repo.locked(id).orElseThrow();
+        // Coordinate new room links with deletion before locking the card.
+        Long forwardRoom = null;
+        if ("forward".equals(Objects.toString(b.get("action"), "").trim())) {
+            forwardRoom = number(b.get("targetId"));
+            if (forwardRoom == null)
+                throw new IllegalArgumentException("Cần chọn phòng để chuyển tiếp.");
+            member(forwardRoom, user);
+            lockRoom(forwardRoom);
+        }
+        NebulaResource r = repo.locked(id)
+                .orElseThrow(() -> new NebulaNotFoundException("Không tìm thấy thẻ."));
         Map<String, Object> d = data(r);
         access(r, d, user);
         String action = text(b.get("action"), 30);
@@ -432,7 +465,7 @@ public class NebulaService {
         if (action.equals("forward")) {
             if (!Set.of("task", "poll", "checkin", "recruit", "merge").contains(r.type))
                 throw new IllegalArgumentException("Không hỗ trợ chuyển tiếp loại này.");
-            Long room = number(b.get("targetId"));
+            Long room = forwardRoom;
             member(room, user);
             accountPolicies.requireConversationAllowed(room, user);
             Set<Long> copy = linked(r, d);
@@ -476,7 +509,7 @@ public class NebulaService {
                 steps.add(s);
             } else if (action.equals("toggleStep")) {
                 Map<String, Object> s = steps.stream().filter(x -> Objects.equals(x.get("id"), b.get("stepId")))
-                        .findFirst().orElseThrow();
+                        .findFirst().orElseThrow(() -> new NebulaNotFoundException("Không tìm thấy đầu việc."));
                 if (!user.equals(number(s.get("assigneeId"))) && !user.equals(r.ownerId) && !admin(r.roomId, user))
                     throw new AccessDeniedException("Chỉ người phụ trách được hoàn thành đầu việc.");
                 s.put("done", Boolean.TRUE.equals(b.get("done")));
@@ -488,6 +521,8 @@ public class NebulaService {
                 throw new IllegalArgumentException("Thao tác không hợp lệ.");
             d.put("steps", steps);
         } else if (r.type.equals("poll")) {
+            // Forwarding shares the card. Voting and adding options require original-room membership.
+            member(r.roomId, user);
             if (action.equals("addOption")) {
                 if (!Boolean.TRUE.equals(d.get("allowOptions")))
                     throw new AccessDeniedException("Không cho phép thêm phương án.");
@@ -566,5 +601,10 @@ public class NebulaService {
         if (forwardedMessageId != null)
             result.put("forwardMessageId", forwardedMessageId);
         return result;
+    }
+
+    private void lockRoom(Long roomId) {
+        rooms.lockById(roomId)
+                .orElseThrow(() -> new ConversationNotFoundException("Không tìm thấy cuộc trò chuyện với mã " + roomId));
     }
 }

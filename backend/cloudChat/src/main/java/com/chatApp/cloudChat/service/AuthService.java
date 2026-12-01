@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
 
 import com.chatApp.cloudChat.DTO.LoginRequest;
 import com.chatApp.cloudChat.DTO.LoginResponse;
-import com.chatApp.cloudChat.DTO.PublicUserResponse;
+import com.chatApp.cloudChat.DTO.UserResponse;
 import com.chatApp.cloudChat.security.AppUserPrincipal;
 import com.chatApp.cloudChat.security.JwtService;
 
@@ -39,6 +39,6 @@ public class AuthService {
                 issued.token(),
                 "Bearer",
                 issued.expiresAt(),
-                new PublicUserResponse(principal.getId(), principal.getDisplayName()));
+                new UserResponse(principal.getId(), principal.getDisplayName(), principal.getEmail()));
     }
 }

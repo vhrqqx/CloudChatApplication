@@ -5,10 +5,28 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="15014cc0-a34c-430a-af8a-b3cf0db48a9c" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/../.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/../.gitignore" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/cloudChat/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/.gitignore" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/cloudChat/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/pom.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/DTO/LoginResponse.java" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/DTO/LoginResponse.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/model/NebulaResource.java" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/model/NebulaResource.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/repository/ConversationRepo.java" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/repository/ConversationRepo.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/repository/NebulaRepo.java" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/repository/NebulaRepo.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/AuthService.java" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/AuthService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/ConversationMemberService.java" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/ConversationMemberService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/ConversationPurgeService.java" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/ConversationPurgeService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/ConversationService.java" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/ConversationService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/FriendService.java" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/FriendService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/NebulaService.java" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/NebulaService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/UserService.java" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/src/main/java/com/chatApp/cloudChat/service/UserService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cloudChat/src/main/resources/application.properties" beforeDir="false" afterPath="$PROJECT_DIR$/cloudChat/src/main/resources/application.properties" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../frontend/src/components/FindFriendsModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../frontend/src/components/FindFriendsModal.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../frontend/src/components/ProfileCard.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../frontend/src/components/ProfileCard.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../frontend/src/components/ProfileModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../frontend/src/components/ProfileModal.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../frontend/src/components/chat/Composer.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../frontend/src/components/chat/Composer.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../frontend/src/components/chat/MemberPanel.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../frontend/src/components/chat/MemberPanel.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../frontend/src/lib/ws.js" beforeDir="false" afterPath="$PROJECT_DIR$/../frontend/src/lib/ws.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../frontend/src/store/auth.js" beforeDir="false" afterPath="$PROJECT_DIR$/../frontend/src/store/auth.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../frontend/src/store/nebula.js" beforeDir="false" afterPath="$PROJECT_DIR$/../frontend/src/store/nebula.js" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -16,7 +34,7 @@
     <option name="LAST_RESOLUTION" value="IGNORE" />
   </component>
   <component name="EmbeddingIndexingInfo">
-    <option name="cachedIndexableFilesCount" value="144" />
+    <option name="cachedIndexableFilesCount" value="156" />
   </component>
   <component name="FileTemplateManagerImpl">
     <option name="RECENT_TEMPLATES">
@@ -115,6 +133,9 @@
       <workItem from="1792857831337" duration="8271000" />
       <workItem from="1793112832692" duration="11739000" />
       <workItem from="1793459778629" duration="2788000" />
+      <workItem from="1795269629232" duration="101000" />
+      <workItem from="1796055335491" duration="1315000" />
+      <workItem from="1796131197957" duration="5470000" />
     </task>
     <servers />
   </component>

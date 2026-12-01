@@ -29,14 +29,8 @@ public class UserService {
     }
     @Transactional
     public void registerUser(RegisterRequest request) {
-        // Encode unconditionally: hashing only on the fresh path would make the response
-        // time the oracle the uniform-response policy exists to close (a duplicate email
-        // must cost the same work as a fresh registration).
         String passwordHash = passwordEncoder.encode(request.password());
         String email = request.userEmail().trim().toLowerCase();
-        // Uniform-response policy (see AuthController): a duplicate email is acknowledged
-        // exactly like a fresh registration — the caller must not learn whether the email
-        // is registered. The login path is sanitized the same way.
         if (usersRepo.existsByUserEmailAndIsDeletedFalse(email)) {
             return;
         }

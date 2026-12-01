@@ -35,14 +35,16 @@ public class ConversationPurgeService {
 
     private final MessagesRepo messagesRepo;
     private final FileStorage fileStorage;
+    private final NebulaService nebulaService;
 
-    public ConversationPurgeService(MessagesRepo messagesRepo, FileStorage fileStorage) {
+    public ConversationPurgeService(MessagesRepo messagesRepo, FileStorage fileStorage, NebulaService nebulaService) {
         this.messagesRepo = messagesRepo;
         this.fileStorage = fileStorage;
+        this.nebulaService = nebulaService;
     }
 
     /**
-     * Deletes all message rows of the conversation (the attachments go with them through the
+     * Cleans up Nebula and deletes all message rows of the conversation (attachments go through the
      * entity cascade) and schedules deletion of every stored object. Must run before the
      * conversation row itself is deleted — {@code messages.conversation_id} is a mandatory FK
      * with no database-level cascade. Callers run inside a transaction.
@@ -56,6 +58,7 @@ public class ConversationPurgeService {
                 .toList();
 
         messagesRepo.deleteByConversation_Id(conversationId);
+        nebulaService.purgeRoom(conversationId);
         deleteStoredObjectsAfterCommit(objectKeys);
     }
 

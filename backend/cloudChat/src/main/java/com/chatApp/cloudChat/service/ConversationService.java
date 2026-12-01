@@ -86,11 +86,10 @@ public class ConversationService {
     }
     @Transactional
     public void deleteByConversationId(Long id, Long currentUserId) {
-        // Take the member-row locks first: this path deletes messages then member rows, while
-        // leaveConversation locks member rows then deletes messages — without the shared
-        // first acquisition the two serialize in opposite orders and can deadlock.
+        // Use the same room-then-roster lock order as leaveConversation.
+        conversationRepo.lockById(id)
+                .orElseThrow(() -> new ConversationNotFoundException("Không tìm thấy cuộc trò chuyện với mã " + id));
         conversationMemberRepo.findAllByConversationIdForUpdate(id);
-        if (!conversationRepo.existsById(id)) throw new ConversationNotFoundException("Không tìm thấy cuộc trò chuyện với mã " + id);
         if (!memberService.isAdmin(id, currentUserId)) throw new AccessDeniedException("Bạn không có quyền làm việc này!");
         // Storage-aware purge: messages go first (mandatory FK, no DB cascade) and the stored
         // attachment objects are removed after commit instead of leaking as orphans.

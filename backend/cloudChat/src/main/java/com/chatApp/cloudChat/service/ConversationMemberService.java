@@ -119,6 +119,8 @@ public class ConversationMemberService {
 
     @Transactional
     public void leaveConversation(Long conversationId, Long userId) {
+        conversationRepo.lockById(conversationId)
+                .orElseThrow(() -> new ConversationNotFoundException("Không tìm thấy cuộc trò chuyện với mã " + conversationId));
         // Serialize concurrent leaves (and role/removal changes) with row locks, then make
         // every lifecycle decision from the locked, committed state — never from a snapshot
         // taken before the mutation. Concurrent leaves of the two admins or of the last two

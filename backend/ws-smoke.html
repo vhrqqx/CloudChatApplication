@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><title>ws smoke</title>
+<script type="module">
+  import { Client } from "https://cdn.jsdelivr.net/npm/@stomp/stompjs@7/+esm";
+  const token = prompt("Access token:");
+  const conversationId = prompt("Conversation id:");
+
+  const client = new Client({
+    brokerURL: "ws://localhost:8085/ws",
+    connectHeaders: { Authorization: "Bearer " + token },
+    reconnectDelay: 5000,
+    onConnect: () => {
+      client.subscribe(`/topic/conversation/${conversationId}`, m =>
+        document.body.append("MSG ", m.body, "\n"));
+      client.subscribe("/user/queue/errors", m =>
+        document.body.append("ERR ", m.body, "\n"));
+      document.body.append("connected\n");
+    },
+    onStompError: f => document.body.append("STOMP ERROR ", f.body, "\n"),
+    onWebSocketError: e => document.body.append("WS ERROR ", e.message, "\n"),
+  });
+  client.activate();
+
+  window.send = () => {
+    const text = prompt("Message:");
+    if (text != null && text.trim())
+      client.publish({ destination: `/app/chat/${conversationId}`,
+                       body: JSON.stringify({ messageContent: text }) });
+  };
+  window.typing = () =>
+    client.publish({ destination: `/app/typing/${conversationId}`, body: "" });
+</script>
+<button onclick="send()">send</button>
+<button onclick="typing()">typing</button>
+<p>Run with: <code>$env:CORS_ALLOWED_ORIGINS="*"</code> before starting the app
+(<code>.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--server.port=8085"</code>) —
+this page is opened from <code>file://</code>, so the handshake sends <code>Origin: null</code>,
+which the default allowed origins reject.</p>
