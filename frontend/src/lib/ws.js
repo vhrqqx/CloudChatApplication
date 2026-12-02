@@ -80,13 +80,23 @@ export function ensureConversation(id) {
   subscribeConversation(id);
 }
 
+/**
+ * Resolves the STOMP WebSocket URL from VITE_API_BASE_URL when deployed separately from the backend,
+ * falling back to the current page host for local Vite proxy usage.
+ */
+function resolveBrokerUrl() {
+  const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+  if (apiBase) return `${apiBase.replace(/^http/i, "ws")}/ws`;
+  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
+}
+
 export function start(token) {
   if (state.started) return;
   state.started = true;
   emitState("connecting");
 
   const client = new Client({
-    brokerURL: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`,
+    brokerURL: resolveBrokerUrl(),
     connectHeaders: { Authorization: `Bearer ${token}` },
     heartbeatIncoming: 10000,
     heartbeatOutgoing: 0,
@@ -108,7 +118,7 @@ export function start(token) {
         }
       });
       state.contactsSub?.unsubscribe?.();
-      state.contactsSub = client.subscribe("/topic/contacts", (m) => {
+      state.contactsSub = client.subscribe("/user/queue/contacts", (m) => {
         try {
           listeners.contacts?.(JSON.parse(m.body));
         } catch {

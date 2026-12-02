@@ -1,4 +1,5 @@
 const TOKEN_KEY = "cloudchat-token";
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 
 export class ApiError extends Error {
   constructor(status, message, validationErrors) {
@@ -41,7 +42,7 @@ export async function api(path, { method = "GET", body, signal } = {}) {
 
   let res;
   try {
-    res = await fetch(`/api/v1${path}`, {
+    res = await fetch(`${API_BASE}/api/v1${path}`, {
       method,
       headers,
       signal,
@@ -76,7 +77,7 @@ export function uploadFile(conversationId, file, { onProgress } = {}) {
   return new Promise((resolve, reject) => {
     const token = getToken();
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `/api/v1/attachment?conversationId=${encodeURIComponent(conversationId)}`);
+    xhr.open("POST", `${API_BASE}/api/v1/attachment?conversationId=${encodeURIComponent(conversationId)}`);
     if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     xhr.responseType = "text";
 
@@ -118,7 +119,7 @@ export async function apiBinary(path) {
 
   let res;
   try {
-    res = await fetch(`/api/v1${path}`, { headers });
+    res = await fetch(`${API_BASE}/api/v1${path}`, { headers });
   } catch {
     throw new ApiError(0, "Không thể kết nối đến máy chủ.");
   }
