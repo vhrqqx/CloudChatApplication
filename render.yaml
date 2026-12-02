@@ -1,0 +1,51 @@
+databases:
+  - name: cloudchat-db
+    databaseName: cloudchatdb
+    user: cloudchat
+    plan: free
+    region: singapore
+
+services:
+  - type: web
+    name: cloudchat-backend
+    runtime: docker
+    rootDir: backend/cloudChat
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /api/healthcheck
+    envVars:
+      - key: DB_HOST
+        fromDatabase:
+          name: cloudchat-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: cloudchat-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: cloudchat-db
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: cloudchat-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: cloudchat-db
+          property: password
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://cloud-chat-application-neon.vercel.app,https://cloud-chat-application-rx-2c64.vercel.app,https://cloud-chat-application-git-main-rx-2c64.vercel.app
+      - key: STORAGE_TYPE
+        value: r2
+      - key: JWT_SECRET
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
