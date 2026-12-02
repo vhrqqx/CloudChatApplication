@@ -137,6 +137,40 @@ class AttachmentLifecycleSecurityTest {
         }
     }
 
+    @Test
+    void sendAttachmentPublishesConversationMessageWithAttachmentMetadata() throws Exception {
+        var rooms = mock(ConversationRepo.class);
+        var publisher = mock(ApplicationEventPublisher.class);
+        var room = NebulaSecurityTest.room(10L);
+        var sender = NebulaSecurityTest.member(10L, 1L, MemberRole.MEMBER).getUser();
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "photo.png", "image/png",
+                new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
+
+        when(members.isMember(10L, 1L)).thenReturn(true);
+        when(rooms.findById(10L)).thenReturn(Optional.of(room));
+        when(users.locked(1L)).thenReturn(Optional.of(sender));
+        when(attachments.storedBytes(1L)).thenReturn(0L);
+        when(messages.save(any(Message.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(attachments.save(any(Attachment.class))).thenAnswer(inv -> {
+            Attachment saved = inv.getArgument(0);
+            saved.setId(99L);
+            return saved;
+        });
+
+        var service = new AttachmentService(attachments, members, new Tika(), storage,
+                rooms, users, messages, purge, mock(AccountPolicyService.class), publisher);
+        service.sendAttachment(10L, 1L, file);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(com.chatApp.cloudChat.event.NebulaMessageEvent.class);
+        verify(publisher).publishEvent(captor.capture());
+        var event = captor.getValue();
+        assertEquals(10L, event.conversationId());
+        assertEquals(99L, event.message().attachmentId());
+        assertEquals("photo.png", event.message().filename());
+        assertEquals("image/png", event.message().contentType());
+        assertEquals("/api/v1/attachment/99/download", event.message().downloadUrl());
+    }
+
     private AttachmentService attachmentService() {
         return new AttachmentService(attachments, members, mock(Tika.class), storage,
                 mock(ConversationRepo.class), users, messages, purge, mock(AccountPolicyService.class));

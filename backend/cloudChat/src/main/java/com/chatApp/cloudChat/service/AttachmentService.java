@@ -2,6 +2,8 @@ package com.chatApp.cloudChat.service;
 
 import com.chatApp.cloudChat.DTO.AttachmentDownload;
 import com.chatApp.cloudChat.DTO.AttachmentResponse;
+import com.chatApp.cloudChat.DTO.MessageResponse;
+import com.chatApp.cloudChat.event.NebulaMessageEvent;
 import com.chatApp.cloudChat.exception.AttachmentNotFoundException;
 import com.chatApp.cloudChat.exception.ConversationNotFoundException;
 import com.chatApp.cloudChat.exception.ExceededFileSizeException;
@@ -15,6 +17,8 @@ import com.chatApp.cloudChat.service.storage.FileStorage;
 import org.apache.tika.Tika;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.metadata.TikaCoreProperties;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,8 +65,13 @@ public class AttachmentService {
     private final ConversationRepo conversationRepo;
     private final UsersRepo usersRepo;
     private final MessagesRepo messagesRepo;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public AttachmentService(AttachmentRepo attachmentRepo, ConversationMemberService memberService, Tika tika, FileStorage fileStorage, ConversationRepo conversationRepo, UsersRepo usersRepo, MessagesRepo messagesRepo, ConversationPurgeService purgeService, AccountPolicyService accountPolicies) {
+    /**
+     * Spring constructor injecting storage, repositories, policies, and the post-commit event publisher.
+     */
+    @Autowired
+    public AttachmentService(AttachmentRepo attachmentRepo, ConversationMemberService memberService, Tika tika, FileStorage fileStorage, ConversationRepo conversationRepo, UsersRepo usersRepo, MessagesRepo messagesRepo, ConversationPurgeService purgeService, AccountPolicyService accountPolicies, ApplicationEventPublisher eventPublisher) {
         this.attachmentRepo = attachmentRepo;
         this.accountPolicies = accountPolicies;
         this.memberService = memberService;
@@ -72,6 +81,14 @@ public class AttachmentService {
         this.usersRepo = usersRepo;
         this.messagesRepo = messagesRepo;
         this.purgeService = purgeService;
+        this.eventPublisher = eventPublisher;
+    }
+
+    /**
+     * Convenience constructor for unit tests that do not observe broadcast events.
+     */
+    public AttachmentService(AttachmentRepo attachmentRepo, ConversationMemberService memberService, Tika tika, FileStorage fileStorage, ConversationRepo conversationRepo, UsersRepo usersRepo, MessagesRepo messagesRepo, ConversationPurgeService purgeService, AccountPolicyService accountPolicies) {
+        this(attachmentRepo, memberService, tika, fileStorage, conversationRepo, usersRepo, messagesRepo, purgeService, accountPolicies, event -> {});
     }
 
     @Transactional(readOnly = true)
@@ -119,8 +136,11 @@ public class AttachmentService {
             Message message = new Message(conversation, sender, "[File:" + originalFileName + "]", MessageType.ATTACHMENT);
             Message savedMessage = messagesRepo.save(message);
             Attachment attachment = new Attachment(savedMessage, originalFileName, file.getSize(), detectedContentType, objectKey);
-            attachmentRepo.save(attachment);
-            return AttachmentResponse.from(attachment);
+            Attachment saved = attachmentRepo.save(attachment);
+            Attachment persisted = saved != null ? saved : attachment;
+            savedMessage.addAttachment(persisted);
+            eventPublisher.publishEvent(new NebulaMessageEvent(conversationId, MessageResponse.from(savedMessage)));
+            return AttachmentResponse.from(persisted);
         } catch (RuntimeException e) {
             try {
                 fileStorage.delete(objectKey);
