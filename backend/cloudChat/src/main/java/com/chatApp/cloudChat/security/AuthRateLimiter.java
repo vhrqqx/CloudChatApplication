@@ -19,8 +19,8 @@ import com.chatApp.cloudChat.exception.RateLimitExceededException;
 public class AuthRateLimiter {
 
     static final Duration WINDOW = Duration.ofMinutes(1);
-    static final int REGISTER_LIMIT_PER_IP = 5;
-    static final int LOGIN_LIMIT_PER_IP = 20;
+    static final int REGISTER_LIMIT_PER_IP = 15;
+    static final int LOGIN_LIMIT_PER_IP = 40;
     static final int LOGIN_LIMIT_PER_EMAIL = 10;
     private static final int MAX_BUCKETS = 10_000;
 

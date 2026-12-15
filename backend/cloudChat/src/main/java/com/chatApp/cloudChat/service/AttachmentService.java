@@ -46,6 +46,12 @@ public class AttachmentService {
             Map.entry("image/x-ms-bmp", Set.of("bmp")),
             Map.entry("application/pdf", Set.of("pdf")),
             Map.entry("text/plain", Set.of("txt")),
+            Map.entry("text/csv", Set.of("csv")),
+            Map.entry("application/zip", Set.of("zip")),
+            Map.entry("application/msword", Set.of("doc")),
+            Map.entry("application/vnd.ms-excel", Set.of("xls")),
+            Map.entry("application/vnd.openxmlformats-officedocument.wordprocessingml.document", Set.of("docx")),
+            Map.entry("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Set.of("xlsx")),
             // Tika can identify the recording container without distinguishing audio from video.
             Map.entry("audio/webm", Set.of("webm")),
             Map.entry("video/webm", Set.of("webm")),
@@ -115,10 +121,16 @@ public class AttachmentService {
 
     @Transactional
     public AttachmentResponse sendAttachment(Long conversationId, Long senderId, MultipartFile file) {
+        return sendAttachment(conversationId, senderId, file, null, false);
+    }
+
+    @Transactional
+    public AttachmentResponse sendAttachment(Long conversationId, Long senderId, MultipartFile file,
+                                             Long replyTo, boolean forwarded) {
         accountPolicies.requireConversationAllowed(conversationId, senderId);
         if (!memberService.isMember(conversationId, senderId)) throw new AccessDeniedException("Bạn không phải là thành viên của cuộc trò chuyện này!");
-        if (file == null || file.isEmpty()) throw new IllegalArgumentException("File đính kèm không được để trống!");
-        if (file.getSize() > MAX_FILE_SIZE) throw new ExceededFileSizeException("Dung lượng file quá lớn! Vui lòng gửi file có kích cỡ dưới 50MB");
+        if (file == null || file.isEmpty()) throw new IllegalArgumentException("Tệp đính kèm không được để trống.");
+        if (file.getSize() > MAX_FILE_SIZE) throw new ExceededFileSizeException("Mỗi tệp được phép tối đa 50 MB.");
         // Sử dụng Tika để trích xuất content type của file có an toàn hay không
         String originalFileName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "unknown";
         String detectedContentType = detectAndValidateMimeType(file, originalFileName);
@@ -127,13 +139,21 @@ public class AttachmentService {
         Conversation conversation = conversationRepo.findById(conversationId).orElseThrow(() -> new ConversationNotFoundException("Không tìm thấy cuộc hội thoại " + conversationId));
         User sender = usersRepo.locked(senderId).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng " + senderId));
         if (attachmentRepo.storedBytes(senderId) > 1024L * 1024 * 1024 - file.getSize()) {
-            throw new ExceededFileSizeException("Account attachment quota exceeded.");
+            throw new ExceededFileSizeException("Bạn đã dùng hết dung lượng lưu trữ tệp.");
         }
 
+        String content = "[File:" + originalFileName + "]";
+        if (replyTo != null) {
+            Message original = messagesRepo.findByIdAndConversation_Id(replyTo, conversationId)
+                    .filter(m -> !m.isDeleted()).orElseThrow(() -> new IllegalArgumentException("Tin gốc đã được thu hồi."));
+            String name = original.getSender().getUsername().replaceAll("[|\\]\\r\\n]", " ");
+            content = "[Reply to: " + replyTo + " | " + name + "]: [Tin nhắn]\n" + content;
+        }
         fileStorage.store(file, objectKey, detectedContentType);
         try {
             // Tạo message và Attachment mới
-            Message message = new Message(conversation, sender, "[File:" + originalFileName + "]", MessageType.ATTACHMENT);
+            Message message = new Message(conversation, sender, content, MessageType.ATTACHMENT);
+            if (forwarded) message.markForwarded();
             Message savedMessage = messagesRepo.save(message);
             Attachment attachment = new Attachment(savedMessage, originalFileName, file.getSize(), detectedContentType, objectKey);
             Attachment saved = attachmentRepo.save(attachment);
@@ -181,12 +201,13 @@ public class AttachmentService {
                 hint.set(TikaCoreProperties.RESOURCE_NAME_KEY, filename);
                 detectedType = tika.detect(input, hint);
             }
+            detectedType = DocumentTypes.refine(file, filename, detectedType);
             if (!allowedType(detectedType, filename)) {
                 throw new IllegalArgumentException("Định dạng tệp không được phép.");
             }
             return detectedType;
         } catch (IOException e) {
-            throw new IllegalArgumentException("Không thể đọc được định dạng của file");
+            throw new IllegalArgumentException("Không đọc được định dạng tệp.");
         }
     }
 

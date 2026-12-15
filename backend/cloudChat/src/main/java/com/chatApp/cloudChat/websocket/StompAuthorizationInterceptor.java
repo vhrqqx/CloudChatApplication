@@ -117,7 +117,7 @@ public class StompAuthorizationInterceptor implements ChannelInterceptor {
             AppUserPrincipal user = StompUsers.userOf(accessor.getUser());
             rateLimiter.check("ws:sub:u:" + user.getId(), SUBSCRIBE_LIMIT_PER_MIN);
             String destination = accessor.getDestination();
-            if ("/topic/presence".equals(destination) || "/user/queue/errors".equals(destination)
+            if ("/topic/avatars".equals(destination) || "/topic/presence".equals(destination) || "/user/queue/errors".equals(destination)
                     || "/user/queue/contacts".equals(destination)) {
                 return;
             }

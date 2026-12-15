@@ -103,13 +103,14 @@ export default function MediaPanel({ conv }) {
       {error && <p role="alert">{error} <button onClick={() => setRetry((n) => n + 1)}>Thử lại</button></p>}
       {status !== 'loading' && !error && <Timeline tasks={tasks} onResolve={rescheduleTask} />}
       {status !== 'loading' && !error && tasks.length > 0 && <div style={{ marginTop: 10, display: 'grid', gap: 6 }}>
+        <strong>Tất cả công việc</strong>
         {tasks.map((task) => {
           const steps = task.steps ?? [];
           const done = steps.filter((s) => s.done).length;
           return <div key={task.taskId} style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '6px 8px', background: 'var(--bubble-them-bg)' }}>
             <div className="truncate" style={{ fontWeight: 500 }} title={task.title}>{task.title}</div>
             <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-              {done}/{steps.length} đầu việc · {task.startAt ? `${new Date(task.startAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}–${new Date(task.endAt ?? task.deadline).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : task.deadline ? `Hạn ${new Date(task.deadline).toLocaleDateString('vi-VN')}` : 'Chưa gắn giờ'}
+              {done}/{steps.length} đầu việc · {task.startAt && new Date(task.startAt).toLocaleDateString("vi-VN")} {task.startAt ? `${new Date(task.startAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}–${new Date(task.endAt ?? task.deadline).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : task.deadline ? `Hạn ${new Date(task.deadline).toLocaleDateString('vi-VN')}` : 'Chưa gắn giờ'}
               {task.subgroup ? ` · ${task.subgroup}` : ''}
             </div>
             {steps.length > 0 && <div className="u093-bar" style={{ margin: '6px 0 0' }}><i style={{ width: `${Math.round((done / steps.length) * 100)}%` }} /></div>}

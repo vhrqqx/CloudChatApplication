@@ -23,7 +23,7 @@ export async function forwardTo(msg,conv,targetId){
  }else if (attachmentOfMessage(conv.id,msg)?.id) {
   const attachment=attachmentOfMessage(conv.id,msg);
   const blob=await apiBinary(`/attachment/${attachment.id}/download`);
-  await state.sendAttachment(targetId,new File([blob],attachment.filename,{type:attachment.contentType||blob.type}));
+  await state.sendAttachment(targetId,new File([blob],attachment.filename,{type:attachment.contentType||blob.type}), { forwarded: true });
   useUi.getState().flashSuccess(`Đã chuyển tiếp tệp tới ${roomName(target)}`);return;
  }else if(stickerOf(msg.content)){content=msg.content;}else {const name=state.members[String(conv.id)]?.find(m=>String(m.id)===String(msg.senderId))?.username??'Người dùng';content=`↪ Chuyển tiếp từ ${name}:\n${msg.content}`;}
  if(content.length>2000)throw new Error('Nội dung chuyển tiếp vượt quá 2000 ký tự.');

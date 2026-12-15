@@ -4,37 +4,22 @@ import Avatar from "../Avatar.jsx";
 import { useChat } from "../../store/chat.js";
 import { useAuth } from "../../store/auth.js";
 import { useUi } from "../../store/ui.js";
-import { sendMessage } from "../../lib/ws.js";
+import { api } from "../../lib/api.js";
 import {
   pollCounts,
   pollOf,
   pollOptionsOf,
-  serializePoll,
 } from "../../lib/missions.js";
 import { memberName } from "../../store/nebula.js";
 
 const SEGMENT_COLORS = ["#16a34a", "#d97706", "var(--destructive)"];
 const BURST_COLORS = ["#16a34a", "#d97706", "#dc2626", "#3b82f6", "#ec4899"];
 
-function Odometer({ value }) {
-  const digits = String(Math.max(0, Math.floor(Number(value) || 0)));
-  return (
-    <span className="u059-od" role="text" aria-label={digits}>
-      {digits.split("").map((digit, i) => (
-        <span key={i} style={{ "--d": digit }}>
-          {Array.from({ length: 10 }, (_, n) => <i key={n}>{n}</i>)}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 export default function PollCard({ msg, conv }) {
   const poll = useMemo(() => pollOf(msg.content), [msg.content]);
   const segRef = useRef(null);
   const cardRef = useRef(null);
   const myId = useAuth((s) => s.user?.id);
-  const myName = useAuth((s) => s.user?.username);
   const members = useChat((s) => s.members[String(conv.id)]);
 
   if (!poll?.pollId) return null;
@@ -94,16 +79,11 @@ export default function PollCard({ msg, conv }) {
 
   async function vote(index, event) {
     if (index < 0 || index >= options.length) return;
-    const next = {
-      ...poll,
-      votes: { ...votes, [String(myId)]: index },
-      rev: (poll.rev ?? 0) + 1,
-      updatedAt: new Date().toISOString(),
-      updatedByName: myName ?? "",
-    };
-    if (votes[String(myId)] !== index && options[0] === "Tham gia") burstFrom(event.currentTarget);
     try {
-      sendMessage(conv.id, serializePoll(next));
+      const button = event.currentTarget;
+      const updated = await api(`/message/${msg.id}/vote`, { method: "PUT", body: { option: index } });
+      useChat.getState().applyChanged(updated);
+      if (poll.kind === "rsvp" && index === 0 && myVote !== 0 && button.isConnected) burstFrom(button);
     } catch (e) {
       useUi.getState().flashError(e.message || "Không gửi được phiếu bình chọn.");
     }
@@ -114,7 +94,7 @@ export default function PollCard({ msg, conv }) {
     .map(([id, choice]) => ({ id, choice }))
     .slice(0, 8);
   const overflow = totalVotes - voters.length;
-  const capacityLeft = poll.capacity != null ? Math.max(0, Number(poll.capacity) - leadCount) : null;
+  const capacityLeft = poll.kind === "rsvp" && poll.capacity != null ? Math.max(0, Number(poll.capacity) - leadCount) : null;
   const capRow = options.map((label, i) => ({ label, count: counts[i] ?? 0 }));
   const capTotal = Math.max(1, capRow.reduce((sum, r) => sum + r.count, 0));
 
@@ -140,13 +120,13 @@ export default function PollCard({ msg, conv }) {
         <div className="u059-stack" aria-hidden="true">
           {voters.map(({ id, choice }) => (
             <span key={id} className="u059-av" title={`${names(id)} · ${options[choice] ?? "—"}`}>
-              <Avatar name={names(id, "Ẩn")} size={24} />
+              <Avatar userId={id} name={names(id, "Ẩn")} size={24} />
             </span>
           ))}
           {overflow > 0 && <span className="u059-more">+{overflow}</span>}
         </div>
         <span className="u059-cnt" aria-live="polite">
-          <Odometer value={leadCount} /> phiếu cho "{options[0] ?? "phương án 1"}"
+          {totalVotes} lượt phản hồi
         </span>
         {capacityLeft != null && (
           <span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 600, color: "#16a34a", whiteSpace: "nowrap" }}>
@@ -159,7 +139,7 @@ export default function PollCard({ msg, conv }) {
         <div className="u059-cap-row">
           {capRow.map((row) => (
             <span key={row.label}>
-              {row.label} · <b>{row.count || ""}</b>
+              {row.label} · <b>{row.count ?? 0}</b>
             </span>
           ))}
         </div>
@@ -184,6 +164,7 @@ export default function PollCard({ msg, conv }) {
             type="button"
             role="radio"
             aria-checked={myVote === i}
+            disabled={i === 0 && capacityLeft === 0 && myVote !== 0}
             aria-label={label}
             onClick={(e) => vote(i, e)}
           >
@@ -192,7 +173,7 @@ export default function PollCard({ msg, conv }) {
         ))}
       </div>
       <span className="u059-cnt" style={{ padding: "0 10px 10px" }}>
-        {totalVotes > 0 ? `${totalVotes} phiếu đã phản hồi` : `Chưa có ai phản hồi — hẹn đồng bộ qua WebSocket`}
+        {totalVotes > 0 ? `Đã nhận ${totalVotes} phiếu` : `Chưa có phản hồi`}
       </span>
     </div>
   );

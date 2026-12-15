@@ -28,9 +28,11 @@ public class AttachmentController {
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<AttachmentResponse> upload(@RequestParam("file") MultipartFile file,
+                                                     @RequestParam(required = false) Long replyTo,
+                                                     @RequestParam(defaultValue = "false") boolean forwarded,
                                                      @RequestParam Long conversationId,
                                                      @AuthenticationPrincipal AppUserPrincipal principal) {
-        AttachmentResponse created = attachmentService.sendAttachment(conversationId, principal.getId(), file);
+        AttachmentResponse created = attachmentService.sendAttachment(conversationId, principal.getId(), file, replyTo, forwarded);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 

@@ -118,7 +118,12 @@ function AuthCard() {
     try {
       if (mode === "register") {
         await register({ username: username.trim(), userEmail: email.trim(), password });
-        setNotice("Tài khoản đã được tạo. Đăng nhập để tiếp tục.");
+        try {
+          await login(email.trim(), password, true);
+          return;
+        } catch {
+          setNotice("Đã nhận yêu cầu đăng ký. Hãy đăng nhập để tiếp tục.");
+        }
         setPassword("");
         setConfirmPassword("");
         setErrors({});

@@ -12,6 +12,9 @@ import java.util.Optional;
 
 @Repository
 public interface MessagesRepo extends JpaRepository<Message, Long> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<Message> findLockedById(Long id);
+
     Page<Message> findByConversation_IdOrderByCreatedAtDesc(Long conversationId, Pageable pageable);
     Optional<Message> findByIdAndConversation_Id(Long id, Long conversationId);
     void deleteByConversation_Id(Long conversationId);

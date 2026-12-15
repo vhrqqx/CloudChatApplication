@@ -5,13 +5,14 @@ import { setAuthRef, useFriends } from "./friends.js";
 const useAuth = create((set, get) => ({
   user: null,
   status: "booting",
+  setupAvatar: false,
 
   async init() {
     setUnauthorizedHandler(() => {
       clearToken();
       if (get().status === "authed") {
         useFriends.getState().reset();
-        set({ user: null, status: "guest" });
+        set({ user: null, status: "guest", setupAvatar: false });
       }
     });
     if (!getToken()) {
@@ -27,13 +28,13 @@ const useAuth = create((set, get) => ({
     }
   },
 
-  async login(userEmail, password) {
+  async login(userEmail, password, setupAvatar = false) {
     const res = await api("/auth/login", {
       method: "POST",
       body: { userEmail, password },
     });
     setToken(res.accessToken);
-    set({ user: res.user, status: "authed" });
+    set({ user: res.user, status: "authed", setupAvatar });
   },
 
   async register(payload) {
@@ -41,12 +42,12 @@ const useAuth = create((set, get) => ({
     await api("/auth/register", { method: "POST", body: payload });
   },
 
-  logout() {
+  logout({ revoked = false } = {}) {
 
-    api("/auth/logout", { method: "POST" }).catch(() => {});
+    if (!revoked) api("/auth/logout", { method: "POST" }).catch(() => {});
     clearToken();
     useFriends.getState().reset();
-    set({ user: null, status: "guest" });
+    set({ user: null, status: "guest", setupAvatar: false });
   },
 }));
 

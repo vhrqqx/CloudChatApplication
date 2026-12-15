@@ -38,7 +38,7 @@ export default function ChatHeader({ conv, panelOpen = false, onTogglePanel, sec
   const statusText = typingNames.length
     ? typingNames.length === 1
       ? `${typingNames[0]} đang nhập…`
-      : `${typingNames.join(", ")} đang nhập…`
+      : `${typingNames.length} người đang nhập…`
     : isDirect
       ? otherOnline
         ? "Đang hoạt động"
@@ -61,6 +61,7 @@ export default function ChatHeader({ conv, panelOpen = false, onTogglePanel, sec
           onClick={() => setProfileOpen(true)}
         >
           <Avatar
+            userId={other.id}
             name={name}
             size={40}
             withPresence
@@ -96,7 +97,7 @@ export default function ChatHeader({ conv, panelOpen = false, onTogglePanel, sec
       </div>
       <MetadataButton conv={conv} type={conv.type === "GROUP" ? "rename" : "nickname"}/>
       {splitOpen && <><button className="m9-icon" title="Thay hội thoại bên này" aria-label="Thay hội thoại bên này" onClick={onReplace}><ArrowsClockwise size={20} /></button><button className="m9-icon" title="Hoán đổi hai bên" aria-label="Hoán đổi hai bên" disabled={useChat.getState().secondaryId == null} onClick={() => useChat.getState().swapPanes()}><ArrowsLeftRight size={20} /></button></>}
-      <button className="m9-icon" aria-label={secondary ? "Đóng chia đôi" : "Chia đôi màn hình"} aria-pressed={splitOpen} onClick={() => { const s = useChat.getState(); if (splitOpen) s.closeSplit(); else s.openSecondary(null); }}>
+      <button className="m9-icon chat-split-toggle" aria-label={secondary ? "Đóng chia đôi" : "Chia đôi màn hình"} aria-pressed={splitOpen} onClick={() => { const s = useChat.getState(); if (splitOpen) s.closeSplit(); else s.openSecondary(null); }}>
         {secondary ? <X size={16} /> : <Columns size={20} weight={splitOpen ? "fill" : "regular"} />}
       </button>
       <button

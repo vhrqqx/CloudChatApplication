@@ -21,6 +21,15 @@ public class UserController {
         this.userService = userService;
     }
 
+    // Exact matches only. Public profiles never include private email addresses.
+    public record EmailLookup(String email) {}
+    @PostMapping("/lookup")
+    public java.util.List<PublicUserResponse> lookup(@RequestBody EmailLookup request) {
+        String email = request.email();
+        if (email == null || email.length() > 254 || !email.contains("@")) return java.util.List.of();
+        return userService.findByUserEmail(email).map(PublicUserResponse::from).stream().toList();
+    }
+
     @GetMapping("/{id}")
     public PublicUserResponse getUserById(@PathVariable Long id) {
         return userService.findPublicProfile(id);

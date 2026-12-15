@@ -1,9 +1,9 @@
 const TOKEN_KEY = "cloudchat-token";
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const API_BASE = (import.meta.env?.VITE_API_BASE_URL || "").replace(/\/$/, "");
 
 export class ApiError extends Error {
   constructor(status, message, validationErrors) {
-    super(message || `Lỗi máy chủ (${status})`);
+    super(status === 429 ? "Có quá nhiều yêu cầu. Vui lòng thử lại sau khoảng một phút." : message || `Lỗi máy chủ (${status})`);
     this.name = "ApiError";
     this.status = status;
     this.validationErrors = validationErrors || null;
@@ -38,7 +38,8 @@ export async function api(path, { method = "GET", body, signal } = {}) {
   const headers = {};
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const binary = body instanceof Blob;
+  if (body !== undefined) headers["Content-Type"] = binary ? body.type : "application/json";
 
   let res;
   try {
@@ -46,7 +47,7 @@ export async function api(path, { method = "GET", body, signal } = {}) {
       method,
       headers,
       signal,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: binary ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "Không thể kết nối đến máy chủ.");
@@ -73,7 +74,7 @@ export async function api(path, { method = "GET", body, signal } = {}) {
   throw new ApiError(res.status, payload?.message, payload?.validationErrors);
 }
 
-export function uploadFile(conversationId, file, { onProgress } = {}) {
+export function uploadFile(conversationId, file, { onProgress, replyTo, forwarded } = {}) {
   return new Promise((resolve, reject) => {
     const token = getToken();
     const xhr = new XMLHttpRequest();
@@ -108,6 +109,8 @@ export function uploadFile(conversationId, file, { onProgress } = {}) {
     };
     const fd = new FormData();
     fd.append("file", file, file.name);
+    if (replyTo != null) fd.append("replyTo", String(replyTo));
+    if (forwarded) fd.append("forwarded", "true");
     xhr.send(fd);
   });
 }

@@ -14,6 +14,10 @@ export const useNotifications = create((set, get) => ({
   toast(item) {
     set((s) => ({ toasts: [{ ...item, toastId: ++sequence, remaining: 4000 }, ...s.toasts].slice(0, 3) }));
   },
+  dismissMessages(conversationId) {
+    set((s) => ({ toasts: s.toasts.filter((item) =>
+      item.kind !== "message" || String(item.conversationId) !== String(conversationId)) }));
+  },
   dismiss(id) { set((s) => ({ toasts: s.toasts.filter((n) => n.toastId !== id) })); },
   tick(elapsed) { set((s) => ({ toasts: s.toasts.map((t) => ({ ...t, remaining: t.remaining - elapsed })).filter((t) => t.remaining > 0) })); },
   read(id) { set((s) => ({ items: s.items.map((n) => n.id === id ? { ...n, read: true } : n) })); },

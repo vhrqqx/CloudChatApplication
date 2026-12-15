@@ -225,7 +225,7 @@ export default function CreateConversationModal({ open, onClose }) {
                   border: "none",
                 }}
               >
-                <Avatar name={u.username} size={28} ringToken="--bubble-them-bg" />
+                <Avatar userId={u.userId} name={u.username} size={28} ringToken="--bubble-them-bg" />
                 <span style={{ fontSize: "13px", color: "var(--text-primary)" }}>
                   {u.username}
                 </span>

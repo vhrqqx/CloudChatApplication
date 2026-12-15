@@ -143,6 +143,30 @@ class ChatWebSocketIntegrationTest {
                 .expectBody().jsonPath("$.email").isEqualTo(user.email());
     }
 
+    @Test
+    void avatarIsOwnedByCurrentUserAndRemovedWithAccount() throws Exception {
+        var owner = registerAndLogin("portrait");
+        var viewer = registerAndLogin("viewer");
+        String path = "/api/v1/avatars?ids=" + owner.id() + "," + viewer.id();
+        var jpeg = org.springframework.http.MediaType.IMAGE_JPEG;
+        rest.get().uri(path).exchange().expectStatus().is4xxClientError();
+        rest.put().uri("/api/v1/avatars/me").headers(h -> h.setBearerAuth(owner.token()))
+                .contentType(jpeg).body(new byte[] {1, 2, 3}).exchange().expectStatus().isBadRequest();
+
+        var image = new java.awt.image.BufferedImage(320, 320, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image, "jpeg", bytes);
+        rest.put().uri("/api/v1/avatars/me").headers(h -> h.setBearerAuth(owner.token()))
+                .contentType(jpeg).body(bytes.toByteArray()).exchange().expectStatus().isOk();
+        rest.get().uri(path).headers(h -> h.setBearerAuth(viewer.token())).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$['" + owner.id() + "']").isNotEmpty()
+                .jsonPath("$['" + viewer.id() + "']").doesNotExist();
+        rest.delete().uri("/api/v1/user/me").headers(h -> h.setBearerAuth(owner.token()))
+                .exchange().expectStatus().isNoContent();
+        rest.get().uri(path).headers(h -> h.setBearerAuth(viewer.token())).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$").isEmpty();
+    }
+
     @LocalServerPort
     private int port;
 
@@ -210,10 +234,23 @@ class ChatWebSocketIntegrationTest {
         return new TestUser(login.user().id(), email, login.accessToken());
     }
 
+    @Autowired
+    private com.chatApp.cloudChat.service.FriendService friends;
+
+    // Isolate account setup from the shared localhost quota. AuthRateLimiterTest covers that quota.
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private com.chatApp.cloudChat.security.AuthRateLimiter authRateLimiter;
+
     private long makeConversation(TestUser owner, Set<Long> memberIds) {
+        var invited = new java.util.HashSet<>(memberIds);
+        while (invited.size() < 2) invited.add(registerAndLogin("member" + invited.size()).id());
+        for (Long id : invited) {
+            String request = friends.send(owner.id(), new com.chatApp.cloudChat.DTO.CreateFriendRequest(id, null));
+            friends.accept(id, Long.valueOf(request));
+        }
         ConversationResponse response = rest.post().uri("/api/v1/conversation")
                 .headers(headers -> headers.setBearerAuth(owner.token()))
-                .body(new CreateConversationRequest(ConversationType.GROUP, memberIds))
+                .body(new CreateConversationRequest(ConversationType.GROUP, invited))
                 .exchange()
                 .expectStatus().isEqualTo(HttpStatus.CREATED)
                 .expectBody(ConversationResponse.class).returnResult().getResponseBody();
@@ -287,6 +324,18 @@ class ChatWebSocketIntegrationTest {
         }
     }
 
+    @Autowired
+    private org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler broker;
+
+    private void awaitSubscribers(long room, int count) {
+        var probe = org.springframework.messaging.support.MessageBuilder.withPayload("")
+                .setHeader("simpDestination", "/topic/conversation/" + room)
+                .setHeader("simpMessageType", org.springframework.messaging.simp.SimpMessageType.MESSAGE)
+                .build();
+        org.awaitility.Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() ->
+                broker.getSubscriptionRegistry().findSubscriptions(probe).size() >= count);
+    }
+
     // --- the tests --------------------------------------------------------------------
 
     @Test
@@ -314,11 +363,12 @@ class ChatWebSocketIntegrationTest {
         BlockingQueue<MessageResponse> bobQueue =
                 subscribeTo(bobConnection.session(), "/topic/conversation/" + conversationId, MessageResponse.class);
 
+        awaitSubscribers(conversationId, 2);
         aliceConnection.session().send("/app/chat/" + conversationId,
                 new SendMessageRequest("Hello from Alice"));
 
         MessageResponse received = bobQueue.poll(5, TimeUnit.SECONDS);
-        assertNotNull(received, "Bob must receive the message within 5s");
+        assertNotNull(received, () -> "Missing broadcast. Client errors " + bobConnection.errors() + " / " + aliceConnection.errors());
         assertEquals(conversationId, received.conversationId());
         assertEquals(alice.id(), received.senderId());
         assertEquals("Hello from Alice", received.content());
@@ -331,6 +381,31 @@ class ChatWebSocketIntegrationTest {
         String history = getMessageHistory(bob, conversationId);
         assertNotNull(history);
         assertEquals(true, history.contains("Hello from Alice"));
+    }
+
+    @Test
+    void reactionsBelongToMembersAndDontGenerateChatMessages() {
+        TestUser alice = registerAndLogin("alice");
+        TestUser bob = registerAndLogin("bob");
+        TestUser outsider = registerAndLogin("outsider");
+        long room = makeConversation(alice, Set.of(bob.id()));
+        MessageResponse sent = rest.post().uri("/api/v1/message?conversationId=" + room)
+                .headers(h -> h.setBearerAuth(alice.token()))
+                .body(new SendMessageRequest("hello")).exchange().expectStatus().isCreated()
+                .expectBody(MessageResponse.class).returnResult().getResponseBody();
+        String path = "/api/v1/message/" + sent.id() + "/reaction";
+        rest.put().uri(path).headers(h -> h.setBearerAuth(outsider.token()))
+                .body(java.util.Map.of("emoji", "👍")).exchange().expectStatus().isNotFound();
+        rest.put().uri(path).headers(h -> h.setBearerAuth(bob.token()))
+                .body(java.util.Map.of("emoji", "invalid")).exchange().expectStatus().isBadRequest();
+        rest.put().uri(path).headers(h -> h.setBearerAuth(bob.token()))
+                .body(java.util.Map.of("emoji", "👍")).exchange().expectStatus().isOk();
+        rest.get().uri("/api/v1/message?conversationId=" + room).headers(h -> h.setBearerAuth(alice.token()))
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.content.length()").isEqualTo(1)
+                .jsonPath("$.content[0].reactions['" + bob.id() + "']").isEqualTo("👍");
+        rest.put().uri(path).headers(h -> h.setBearerAuth(bob.token()))
+                .body(java.util.Map.of()).exchange().expectStatus().isOk().expectBody().jsonPath("$.reactions").isEmpty();
     }
 
     @Test
@@ -403,6 +478,7 @@ class ChatWebSocketIntegrationTest {
                 subscribeTo(bobConnection.session(), "/topic/conversation/" + conversationId, TypingSignal.class);
 
         StompConnection aliceConnection = connect(alice.token());
+        awaitSubscribers(conversationId, 1);
         aliceConnection.session().send("/app/typing/" + conversationId, "");
 
         TypingSignal typing = bobQueue.poll(5, TimeUnit.SECONDS);
@@ -437,6 +513,7 @@ class ChatWebSocketIntegrationTest {
                 subscribeTo(bobConnection.session(), "/topic/conversation/" + conversationId, MessageResponse.class);
         assertNotNull(bobQueue, "Bob is subscribed before revocation");
 
+        awaitSubscribers(conversationId, 1);
         // Alice revokes Bob's membership while his socket is live.
         rest.delete().uri("/api/v1/conversation-member/" + bob.id() + "?conversationId=" + conversationId)
                 .headers(headers -> headers.setBearerAuth(alice.token()))

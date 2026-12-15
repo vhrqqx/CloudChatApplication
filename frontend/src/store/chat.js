@@ -1,3 +1,4 @@
+import { IMAGE_PREVIEW, isImageMessage, isExtraImageLabel } from "../lib/images.js";
 import { nebulaPreview, nebulaMessage } from "../lib/nebula.js";
 import { isAccountRestricted } from "./accountPolicies.js";
 import { stickerOf } from "../data/stickers.js";
@@ -9,6 +10,15 @@ import { useAuth } from "./auth.js";
 import { syncConversations } from "../lib/ws.js";
 
 const PAGE_SIZE = 50;
+
+// A visible reply can reference a message older than the loaded history.
+function updateQuotedOriginal(entry, msg) {
+  if (!entry?.list.some(m => parseReply(m.content)?.originalMessageId === String(msg.id))) return entry;
+  const old = entry.quoted?.[msg.id];
+  if (old?.deleted || old?.version > msg.version) return entry;
+  return { ...entry, quoted: { ...entry.quoted, [msg.id]: msg } };
+}
+import { clearDrafts } from "./drafts.js";
 let conversationsLoading = null;
 const directRequests = new Map();
 function uniqueConversations(items) {
@@ -108,9 +118,16 @@ export function attachmentNameOf(content) {
   return name || null;
 }
 
-function messagePreview(message) {
+function latestMessage([latest, previous] = []) {
+  return isExtraImageLabel(latest, previous) ? previous : latest;
+}
+
+export function messagePreview(message) {
   if (!message) return null;
   if (message.deleted || message.deletedInfo) return message.deletedByName ? `${message.deletedByName} đã thu hồi tin nhắn` : "Tin nhắn đã thu hồi";
+  if (isImageMessage(message)) return IMAGE_PREVIEW;
+  const filename = message.filename ?? message.attachment?.filename ?? attachmentNameOf(message.content);
+  if (filename) return (message.forwarded ? "Đã chuyển tiếp · " : "") + "[Tệp: " + filename + "]";
   const mission = missionPreview(message.content);
   if (mission) return mission;
   const special = nebulaPreview(message.content); if (special) return special;
@@ -118,10 +135,7 @@ function messagePreview(message) {
   if (sticker) return `[Hình động] ${sticker.name}`;
   const reply = parseReply(message.content);
   if (reply) return reply.text;
-  const filename = message.filename ?? message.attachment?.filename ?? attachmentNameOf(message.content);
-  const isImage = /^image\//i.test(message.contentType ?? message.attachment?.contentType ?? "") ||
-    /\.(jpe?g|png|gif|webp|bmp|svg)$/i.test(filename ?? "");
-  return isImage ? "[Hình ảnh]" : message.content;
+  return message.content;
 }
 
 export const useChat = create((set, get) => ({
@@ -131,7 +145,7 @@ export const useChat = create((set, get) => ({
   selectedId: null,
   secondaryId: null,
   splitOpen: false,
-  openSecondary(id) { set({ secondaryId: id, splitOpen: true }); },
+  openSecondary(id) { if (typeof window !== "undefined" && window.innerWidth < 900) return; set({ secondaryId: id, splitOpen: true }); },
   swapPanes() { set((s) => s.secondaryId == null ? {} : ({ selectedId: s.secondaryId, secondaryId: s.selectedId })); },
   replacePane(secondary, id) { set((s) => secondary ? ({ secondaryId: id, selectedId: String(s.selectedId) === String(id) ? s.secondaryId : s.selectedId }) : ({ selectedId: id, secondaryId: String(s.secondaryId) === String(id) ? s.selectedId : s.secondaryId })); },
   closeSplit() { set({ secondaryId: null, splitOpen: false }); },
@@ -143,6 +157,7 @@ export const useChat = create((set, get) => ({
   },
 
   reset() {
+    clearDrafts();
     set({ status: "idle", error: null, items: [], selectedId: null, secondaryId: null, splitOpen: false, messages: {}, members: {} });
   },
 
@@ -160,12 +175,12 @@ export const useChat = create((set, get) => ({
         }
         syncConversations(all.map((c) => c.id));
         const hydrated = await Promise.all(all.map(async (c) => {
-          const [members, history] = await Promise.all([api(`/conversation-member?conversationId=${c.id}`), api(`/message?conversationId=${c.id}&page=0&size=1`)]);
+          const [members, history] = await Promise.all([api(`/conversation-member?conversationId=${c.id}`), api(`/message?conversationId=${c.id}&page=0&size=2`)]);
           const others = (members ?? []).filter((m) => String(m.id) !== String(useAuth.getState().user?.id));
           return { id: c.id, type: c.conversationType, createdAt: c.createdAt, members, others,
             title: c.title, displayName: c.title || others.map((m) => m.username).join(', ') || 'Bạn', membersCount: members.length,
             role: members.find((m) => String(m.id) === String(useAuth.getState().user?.id))?.role,
-            preview: messagePreview(history?.content?.[0]), previewAt: history?.content?.[0]?.createdAt ?? c.createdAt };
+            previewId: history?.content?.[0]?.id, preview: messagePreview(latestMessage(history?.content)), previewAt: history?.content?.[0]?.createdAt ?? c.createdAt };
         }));
         set((state) => {
           const items = uniqueConversations(hydrated.map((c) => ({ ...c, unreadCount: state.items.find((i) => String(i.id) === String(c.id))?.unreadCount ?? 0 })));
@@ -204,6 +219,7 @@ export const useChat = create((set, get) => ({
                 : "Bạn"),
         };
         if (last !== undefined) {
+          next.previewId = last?.id;
           next.preview = messagePreview(last);
           next.previewAt = last ? last.createdAt : it.createdAt;
         }
@@ -215,11 +231,11 @@ export const useChat = create((set, get) => ({
   async refreshMembers(id, { withPreview = false } = {}) {
     const [membersR, previewR] = await Promise.allSettled([
       api(`/conversation-member?conversationId=${id}`),
-      withPreview ? api(`/message?conversationId=${id}&page=0&size=1`) : Promise.resolve(null),
+      withPreview ? api(`/message?conversationId=${id}&page=0&size=2`) : Promise.resolve(null),
     ]);
     if (membersR.status === "rejected") return;
     const members = membersR.value ?? [];
-    const last = previewR.status === "fulfilled" ? (previewR.value?.content?.[0] ?? undefined) : undefined;
+    const last = previewR.status === "fulfilled" ? (latestMessage(previewR.value?.content) ?? undefined) : undefined;
     get().patchFromMembers(id, members, last);
   },
 
@@ -305,17 +321,20 @@ export const useChat = create((set, get) => ({
       const page = await api(`/message?conversationId=${id}&page=0&size=${PAGE_SIZE}`);
       const fresh = (page?.content ?? []).map((message) => hydrateMessage(id, message)).slice().reverse();
       set((s) => {
-        const oldList = entry?.list ?? [];
+        const oldList = s.messages[key]?.list ?? [];
 
         const meta = new Map(oldList.map((m) => [m.id, m]));
         const seen = new Set();
+        const retained = oldList.filter((m) =>
+          m.id > fresh.at(-1)?.id || (entry?.nextOlderPage > 1 && m.id < fresh[0]?.id));
         const merged = collapseMissions(
-          fresh
+          [...fresh, ...retained].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
             .filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)))
             .map((m) => {
               const prev = meta.get(m.id);
               return prev
-                ? { ...m, attachment: prev.attachment ?? null, editedAt: prev.editedAt ?? null }
+                ? (prev.version > m.version || prev.deletedInfo ? prev :
+                  { ...m, attachment: m.attachment ?? prev.attachment, editedAt: m.editedAt ?? prev.editedAt ?? null })
                 : m;
             }),
         );
@@ -337,12 +356,13 @@ export const useChat = create((set, get) => ({
         };
       });
 
-      const last = fresh[fresh.length - 1];
+      const rows = get().messages[key]?.list;
+      const last = latestMessage([rows?.at(-1), rows?.at(-2)]);
       if (last) {
         set((s) => ({
           items: s.items.map((it) =>
             String(it.id) === key
-              ? { ...it, preview: messagePreview(last), previewAt: last.createdAt }
+              ? { ...it, previewId: last.id, preview: messagePreview(last), previewAt: last.createdAt }
               : it,
           ),
         }));
@@ -352,76 +372,39 @@ export const useChat = create((set, get) => ({
     }
   },
 
-  async sendAttachment(id, file, { onProgress } = {}) {
-    const att = await uploadFile(id, file, { onProgress });
+  async sendAttachment(id, file, options = {}) {
+    const att = await uploadFile(id, file, options);
     await get().refreshLatest(id);
     if (att?.id) {
-      set((s) => {
-        const key = String(id);
-        const cur = s.messages[key];
-        if (!cur?.list) {
-          attachmentRecord(id, null, att, att.filename, new Date().toISOString());
-          return {};
-        }
-
-        const candidates = cur.list.filter(
-          (m) => attachmentNameOf(m.content) === att.filename,
-        );
-        const target = candidates[candidates.length - 1];
-        attachmentRecord(id, target?.id, att, att.filename, target?.createdAt ?? new Date().toISOString());
-        if (!target) return {};
-        return {
-          messages: {
-            ...s.messages,
-            [key]: {
-              ...cur,
-              list: cur.list.map((m) =>
-                m.id === target.id
-                  ? {
-                      ...m,
-                      attachment: attachmentOfMessage(id, { ...m, ...att, attachmentId: att.id }),
-                    }
-                  : m,
-              ),
-            },
-          },
-        };
-      });
+      const list = get().messages[String(id)]?.list;
+      const target = list?.find((m) => String(m.attachmentId ?? m.attachment?.id) === String(att.id));
+      attachmentRecord(id, target?.id, att, att.filename, target?.createdAt ?? new Date().toISOString());
     }
     return att;
   },
 
   async editMessage(id, messageId, content) {
-    const res = await api(`/message/${messageId}`, { method: "PATCH", body: { content } });
-    const key = String(id);
-    set((s) => {
-      const cur = s.messages[key];
-      if (!cur?.list) return {};
-      return {
-        messages: {
-          ...s.messages,
-          [key]: {
-            ...cur,
-            list: cur.list.map((m) =>
-              m.id === messageId
-                ? { ...m, content: res?.content ?? content, editedAt: Date.now() }
-                : m,
-            ),
-          },
-        },
-      };
-    });
+    const updated = await api(`/message/${messageId}`, { method: "PATCH", body: { content } });
+    get().applyChanged(updated);
+    return updated;
+  },
 
-    set((s) => ({
-      items: s.items.map((it) => {
-        const list = s.messages[key]?.list ?? [];
-        const lastMsg = list[list.length - 1];
-        return String(it.id) === key && lastMsg?.id === messageId
-          ? { ...it, preview: messagePreview(lastMsg) ?? lastMsg.content }
-          : it;
-      }),
-    }));
-    return res;
+  applyChanged(msg) {
+    if (!msg?.id) return;
+    const key = String(msg.conversationId);
+    set(s => {
+      const entry = s.messages[key];
+      const previous = entry?.list.find(m => m.id === msg.id);
+      if (!previous && entry?.quoted?.[msg.id]?.deleted) return s;
+      const updated = previous ? entry : updateQuotedOriginal(entry, msg);
+      if (previous?.deletedInfo || previous?.version > msg.version) return s;
+      const messages = previous ? { ...s.messages, [key]: {
+        ...entry, list: entry.list.map(m => m.id === msg.id ? hydrateMessage(key, msg) : m),
+      }} : updated !== entry ? { ...s.messages, [key]: updated } : s.messages;
+      const items = s.items.map(it => String(it.id) === key && it.previewId === msg.id
+        ? { ...it, preview: messagePreview(msg) } : it);
+      return { messages, items };
+    });
   },
 
   async deleteMessage(id, messageId) {
@@ -447,11 +430,12 @@ export const useChat = create((set, get) => ({
         messages: {
           ...s.messages,
           [key]: {
-            ...cur,
+            ...updateQuotedOriginal(cur, { id: ev.messageId, deleted: true }),
             list: cur.list.map((m) =>
               String(m.id) === String(ev.messageId)
                 ? {
                     ...m,
+                    deleted: true, content: "", attachment: null, attachmentId: null, filename: null, editedAt: null, reactions: {},
                     deletedInfo: {
                       deleterId: ev.deleterId,
                       deleterName: ev.deleterName ?? "",
@@ -466,18 +450,8 @@ export const useChat = create((set, get) => ({
     });
 
     set((s) => {
-      const list = s.messages[key]?.list ?? [];
-      const lastMsg = list[list.length - 1];
-      if (lastMsg?.deletedInfo) {
-        return {
-          items: s.items.map((it) =>
-            String(it.id) === key
-              ? { ...it, preview: "Tin nhắn đã thu hồi" }
-              : it,
-          ),
-        };
-      }
-      return {};
+      return { items: s.items.map(it => String(it.id) === key && it.previewId === ev.messageId
+        ? { ...it, preview: "Tin nhắn đã thu hồi" } : it) };
     });
   },
 
@@ -508,6 +482,25 @@ export const useChat = create((set, get) => ({
     }));
   },
 
+  async setReaction(messageId, emoji) {
+    const event = await api(`/message/${messageId}/reaction`, { method: "PUT", body: { emoji } });
+    get().applyReaction(event);
+  },
+
+  applyReaction(event) {
+    const key = String(event.conversationId);
+    set((s) => {
+      const entry = s.messages[key];
+      if (!entry?.list) return s;
+      const index = entry.list.findIndex((m) => String(m.id) === String(event.messageId));
+      const message = entry.list[index];
+      if (!message || message.deletedInfo || message.version >= event.version) return s;
+      const list = entry.list.slice();
+      list[index] = { ...message, version: event.version, reactions: event.reactions };
+      return { messages: { ...s.messages, [key]: { ...entry, list } } };
+    });
+  },
+
   applyIncoming(msg) {
     if (msg?.conversationId && !get().items.some((c) => String(c.id) === String(msg.conversationId))) {
       get().load().then(() => { if (get().items.some((c) => String(c.id) === String(msg.conversationId))) get().applyIncoming(msg); }).catch(() => {});
@@ -520,26 +513,26 @@ export const useChat = create((set, get) => ({
     set((s) => {
 
       const entry = s.messages[key] ?? { status: "ready", list: [] };
-      if (!entry.list.some((m) => m.id === msg.id)) {
-        const list = collapseMissions([...entry.list, msg].sort(
-          (a, b) => new Date(a.createdAt) - new Date(b.createdAt),
-        ));
-        s.messages = { ...s.messages, [key]: { ...entry, status: "ready", list } };
-      }
+      if (entry.list.some((m) => String(m.id) === String(msg.id))) return s;
+      if (isExtraImageLabel(msg, entry.list.at(-1))) return s;
+      const list = collapseMissions([...entry.list, hydrateMessage(msg.conversationId, msg)].sort(
+        (a, b) => new Date(a.createdAt) - new Date(b.createdAt),
+      ));
+      const messages = { ...s.messages, [key]: { ...entry, status: "ready", list } };
 
       const idx = s.items.findIndex((i) => String(i.id) === key);
       if (idx >= 0) {
         const conv = s.items[idx];
         const unread =
           fromMe || String(s.selectedId) === key || (s.splitOpen && String(s.secondaryId) === key) ? 0 : (conv.unreadCount ?? 0) + 1;
-        const updated = { ...conv, preview: messagePreview(msg), previewAt: msg.createdAt, unreadCount: unread };
+        const updated = { ...conv, previewId: msg.id, preview: messagePreview(msg), previewAt: msg.createdAt, unreadCount: unread };
         const items = [...s.items];
         items.splice(idx, 1);
         items.unshift(updated);
-        s.items = items;
+        return { messages, items };
       }
 
-      return { messages: s.messages, items: s.items };
+      return { messages };
     });
   },
 

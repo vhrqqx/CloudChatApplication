@@ -1,7 +1,7 @@
 package com.chatApp.cloudChat.DTO;
 
 import java.time.Instant;
-import java.util.Optional;
+import java.util.Map;
 
 import com.chatApp.cloudChat.model.Attachment;
 import com.chatApp.cloudChat.model.Message;
@@ -19,12 +19,17 @@ public record MessageResponse(
         String downloadUrl,
         boolean deleted,
         Long deletedById,
-        String deletedByName) {
+        String deletedByName,
+        Map<Long, String> reactions,
+        long version, Instant editedAt, boolean forwarded) {
     public static MessageResponse from(Message msg) {
-        Optional<Attachment> attachment = msg.getAttachments().stream().findFirst();
-        return attachment
-                .map(a -> new MessageResponse(msg.getMessageId(), msg.getConversationId(), msg.getSenderId(), msg.isDeleted() ? null : msg.getContent(), msg.getCreatedAt(),
-                        a.getId(), a.getFilename(), a.getContentType(), a.getSize(), "/api/v1/attachment/" + a.getId() + "/download", msg.isDeleted(), msg.getDeletedById(), msg.getDeletedByName()))
-                .orElseGet(() -> new MessageResponse(msg.getMessageId(), msg.getConversationId(), msg.getSenderId(), msg.isDeleted() ? null : msg.getContent(), msg.getCreatedAt(), null, null, null, null, null, msg.isDeleted(), msg.getDeletedById(), msg.getDeletedByName()));
+        Attachment a = msg.isDeleted() ? null : msg.getAttachments().stream().findFirst().orElse(null);
+        return new MessageResponse(msg.getMessageId(), msg.getConversationId(), msg.getSenderId(),
+                msg.isDeleted() ? null : msg.getContent(), msg.getCreatedAt(),
+                a == null ? null : a.getId(), a == null ? null : a.getFilename(),
+                a == null ? null : a.getContentType(), a == null ? null : a.getSize(),
+                a == null ? null : "/api/v1/attachment/" + a.getId() + "/download",
+                msg.isDeleted(), msg.getDeletedById(), msg.getDeletedByName(),
+                msg.isDeleted() ? Map.of() : msg.getReactions(), msg.getRowVersion(), msg.isDeleted() ? null : msg.getEditedAt(), msg.isForwarded());
     }
 }

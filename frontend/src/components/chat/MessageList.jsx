@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import ReactionPicker from "./ReactionPicker.jsx";
+import { isExtraImageLabel, isImageFile } from "../../lib/images.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  FileText, FilePdf, FileDoc, FileXls, FilePpt, FileCode,
+  FileText, Table, FileCode,
   FileArchive, FileAudio, FileVideo, Image as ImageIcon,
   DownloadSimple,
   PencilSimple, ArrowUUpLeft, CrownSimple, ShareFat,
@@ -17,7 +19,7 @@ import TaskCard from "./TaskCard.jsx";
 import PollCard from "./PollCard.jsx";
 import { isVoiceCarrier, pollOf, taskOf, voiceOf } from "../../lib/missions.js";
 import ReplyContent from "./ReplyContent.jsx";
-import { parseReply, replyExcerpt } from "../../lib/reply.js";
+import { parseReply } from "../../lib/reply.js";
 import { mentionParts } from "../../lib/mentions.js";
 import { beginForward, endForward } from "../../lib/forward.js";
 import { useAuth } from "../../store/auth.js";
@@ -52,22 +54,22 @@ function imageBlob(attachmentId) {
 }
 function getFileIconAndColor(fileName, contentType = '') {
   const ext = String(fileName ?? '').split('.').pop().toLowerCase();
-  const images = ['jpg','jpeg','png','webp','gif','bmp','svg','heic'];
   const videos = ['mp4','mov','avi','mkv','webm','m4v','mpeg','mpg'];
   const audios = ['mp3','wav','ogg','m4a','aac','flac','opus'];
   const archives = ['zip','rar','7z','tar','gz','bz2','xz'];
   const code = ['js','ts','jsx','tsx','py','java','c','cpp','html','css','json','xml','sql'];
   const text = ['txt','csv','rtf','md'];
-  if (/^image\//i.test(contentType) || images.includes(ext)) return { label:'ẢNH', type:'Hình ảnh', color:'#3B82F6', Icon:ImageIcon, image:true };
+  if (isImageFile(fileName, contentType)) return { label:'ẢNH', type:'Hình ảnh', color:'#3B82F6', Icon:ImageIcon, image:true };
   if (videos.includes(ext) || /^video\//i.test(contentType)) return { label:'VIDEO', type:'Video', color:'#E11D48', Icon:FileVideo };
   if (audios.includes(ext) || /^audio\//i.test(contentType)) return { label:'AUDIO', type:'Âm thanh', color:'#9333EA', Icon:FileAudio };
   if (archives.includes(ext)) return { label:'ZIP', type:'Tệp nén', color:'#7C3AED', Icon:FileArchive };
   if (code.includes(ext)) return { label:'CODE', type:'Mã nguồn', color:'#0D9488', Icon:FileCode };
-  if (text.includes(ext)) return { label:'TXT', type:'Văn bản', color:'#0D9488', Icon:FileCode };
-  if (['doc','docx'].includes(ext)) return { label:'DOC', type:'Word', color:'#3B82F6', Icon:FileDoc };
-  if (ext === 'pdf') return { label:'PDF', type:'PDF', color:'#F97316', Icon:FilePdf };
-  if (['xls','xlsx'].includes(ext)) return { label:'XLS', type:'Excel', color:'#22C55E', Icon:FileXls };
-  if (['ppt','pptx'].includes(ext)) return { label:'PPT', type:'PowerPoint', color:'#F59E0B', Icon:FilePpt };
+  if (ext === "csv") return { label:"CSV", type:"Bảng dữ liệu", color:"#0D9488", Icon:Table };
+  if (text.includes(ext)) return { label:'TXT', type:'Văn bản', color:'#0D9488', Icon:FileText };
+  if (['doc','docx'].includes(ext)) return { label:'DOC', type:'Word', color:'#3B82F6', Icon:FileText };
+  if (ext === 'pdf') return { label:'PDF', type:'PDF', color:'#F97316', Icon:FileText };
+  if (['xls','xlsx'].includes(ext)) return { label:'XLS', type:'Excel', color:'#22C55E', Icon:Table };
+  if (['ppt','pptx'].includes(ext)) return { label:'PPT', type:'PowerPoint', color:'#F59E0B', Icon:FileText };
   if (['odt','ods'].includes(ext)) return { label:ext.toUpperCase(), type:'Tài liệu', color:'#6B7280', Icon:FileText };
   return { label:(ext.slice(0,4)||'FILE').toUpperCase(), type:contentType || 'Tệp', color:'#6B7280', Icon:FileText };
 }
@@ -91,14 +93,10 @@ function triggerDownload(blob, filename) {
 }
 
 function AttachmentImage({ attachment, alt, onOpenFull, onDownload }) {
-  const [src, setSrc] = useState(thumbCache.get(attachment.id) ?? null);
+  const [src, setSrc] = useState(thumbCache.get(String(attachment.id)) ?? null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (thumbCache.has(attachment.id)) {
-      setSrc(thumbCache.get(attachment.id));
-      return;
-    }
     let alive = true;
     imageBlob(attachment.id)
       .then((url) => { if (alive) setSrc(url); })
@@ -109,7 +107,7 @@ function AttachmentImage({ attachment, alt, onOpenFull, onDownload }) {
   }, [attachment.id]);
 
   if (failed) {
-    return <FileCard attachment={attachment} downloadable={false} />;
+    return <FileCard attachment={attachment} downloadable={Boolean(attachment.downloadUrl)} onErrorFlash={useUi.getState().flashError} />;
   }
   return (
     <span className="ux-image-wrap">
@@ -118,13 +116,14 @@ function AttachmentImage({ attachment, alt, onOpenFull, onDownload }) {
         <img
           src={src}
           alt={alt}
+          onError={() => setFailed(true)}
           className="block"
           style={{
-            maxWidth: 280,
+            maxWidth: "100%",
             maxHeight: 320,
             border: "1px solid var(--border)",
             borderRadius: 8,
-            objectFit: "cover",
+            objectFit: "contain",
           }}
         />
       ) : (
@@ -133,6 +132,7 @@ function AttachmentImage({ attachment, alt, onOpenFull, onDownload }) {
           className="flex items-center justify-center"
           style={{
             width: 220,
+            maxWidth: "100%",
             height: 180,
             border: "1px solid var(--border)",
             borderRadius: 8,
@@ -288,10 +288,14 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
   const groupLeaderMessage = conv.type==='GROUP' && !leaderMessage && (String(groupLeaderId)===String(msg.senderId) || scope.children.some(g=>String(g.leaderId)===String(msg.senderId)));
   const subgroupTags = scope.community ? scope.children.filter(g => (g.memberIds ?? []).some(id => String(id) === String(msg.senderId))) : [];
   const [forwardOpen, setForwardOpen] = useState(false);
-  const [reactionOpen, setReactionOpen] = useState(false);
-  const [reactions, setReactions] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(`cloudchat-reactions:${conv.id}:${msg.id}`) || "[]"); } catch { return []; }
-  });
+  const [reactionAnchor, setReactionAnchor] = useState(null);
+  const closeReactions = useCallback(() => setReactionAnchor(null), []);
+  const [reacting, setReacting] = useState(false);
+  const mine = msg.reactions?.[myId];
+  const groups = Object.create(null);
+  for (const [id, emoji] of Object.entries(msg.reactions ?? {})) {
+    (groups[emoji] ??= []).push(id);
+  }
   const isMine = String(msg.senderId) === String(myId);
   const flashError = useUi.getState().flashError;
   const [editing, setEditing] = useState(false);
@@ -302,13 +306,17 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
   const taRef = useRef(null);
   const swipe = useRef(null);
   const [offset, setOffset] = useState(0);
-  function toggleReaction(emoji) {
-    setReactions((current) => {
-      const next = current.includes(emoji) ? current.filter((item) => item !== emoji) : [...current, emoji];
-      try { localStorage.setItem(`cloudchat-reactions:${conv.id}:${msg.id}`, JSON.stringify(next)); } catch {}
-      return next;
-    });
-    setReactionOpen(false);
+  async function toggleReaction(emoji) {
+    closeReactions();
+    if (reacting) return;
+    setReacting(true);
+    try {
+      await useChat.getState().setReaction(msg.id, mine === emoji ? null : emoji);
+    } catch (error) {
+      flashError(error.message || "Không thể cập nhật cảm xúc.");
+    } finally {
+      setReacting(false);
+    }
   }
   function replyToMessage() {
     if (msg.deletedInfo) return;
@@ -341,10 +349,10 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
   const tomb = msg.deletedInfo;
   const attName = attachmentNameOf(msg.content);
   const attachment = attachmentOfMessage(conv.id, msg) ?? (attName ? { filename: attName, size: null, contentType: null, downloadUrl: null } : null);
-  const isImage = Boolean(attachment && typeInfo(attachment.filename, attachment.contentType).image);
+  const isImage = attachment && isImageFile(attachment.filename, attachment.contentType);
   const canDownload = Boolean(attachment?.downloadUrl);
   const sticker = stickerOf(msg.content);
-  const isText = !attName && !sticker && !special && !missionCard;
+  const isText = !attachment && !sticker && !special && !missionCard;
 
   useEffect(() => {
     if (editing) {
@@ -374,7 +382,7 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
     if (attachment?.downloadUrl) setViewer(true);
   }
 
-  const metaRow = showMeta && (
+  const metaRow = (showMeta || msg.editedAt) && (
     <span
       className="tnum"
       style={{
@@ -385,7 +393,7 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
       }}
     >
       {formatBubbleTime(msg.createdAt)}
-      {isMine && msg.editedAt ? " (đã chỉnh sửa)" : ""}
+      {!tomb && msg.editedAt ? " (đã chỉnh sửa)" : ""}
     </span>
   );
 
@@ -485,6 +493,7 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
           >
             {showMeta && (
               <Avatar
+                userId={msg.senderId}
                 name={memberName(conv.id,msg.senderId,conv.others?.find((o) => String(o.id) === String(msg.senderId))?.username ?? '')}
                 size={28}
                 ringToken="--bg-chat"
@@ -493,9 +502,9 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
           </span>
         )}
 
-        <div data-message-id={msg.id} className="group relative min-w-0" style={{ width: missionCard ? 336 : attachment && !isImage && !sticker ? 340 : undefined, maxWidth: missionCard ? "82%" : leaderMessage ? "78%" : "68%", transform: `translateX(${offset}px)`, transition: offset ? 'none' : 'transform 180ms ease', touchAction: 'pan-y' }}
-          onTouchStart={(e) => { if (!tomb && e.touches.length === 1) swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, distance: 0 }; }} onTouchMove={touchMove} onTouchEnd={touchEnd} onTouchCancel={() => { swipe.current = null; setOffset(0); }}>
-          {(scope.community || groupLeaderMessage || memberName(conv.id,msg.senderId,null)) && <div className="neb-author"><strong title={(members ?? []).find(m=>String(m.id)===String(msg.senderId))?.username}>{memberName(conv.id,msg.senderId,(members ?? []).find(m=>String(m.id)===String(msg.senderId))?.username??'Thành viên')}</strong>{leaderMessage ? <span className="neb-leader"><CrownSimple size={14} weight="fill"/>Trưởng cộng đồng</span> : groupLeaderMessage ? <span className="neb-leader" style={{color:scope.own.color??"var(--text-secondary)"}}><CrownSimple size={14} weight="fill"/>Trưởng nhóm</span> : subgroupTags.map((g,i)=><span key={g.id} className={i?'neb-dot':'neb-tag'} style={{'--neb-color':g.color}} title={g.title??`Nhóm #${g.roomId}`}>{i?'':g.title??`Nhóm #${g.roomId}`}</span>)}</div>}
+        <div data-message-id={msg.id} data-photo={isImage || undefined} className="group relative min-w-0" style={{ width: missionCard ? 336 : attachment && !isImage && !sticker ? 340 : undefined, maxWidth: isImage ? "min(280px, 68%)" : missionCard ? "82%" : leaderMessage ? "78%" : "68%", transform: `translateX(${offset}px)`, transition: offset ? 'none' : 'transform 180ms ease', touchAction: 'pan-y' }}
+          tabIndex={0} onTouchStart={(e) => { if (!tomb && e.touches.length === 1) swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, distance: 0 }; }} onTouchMove={touchMove} onTouchEnd={touchEnd} onTouchCancel={() => { swipe.current = null; setOffset(0); }}>
+          {(conv.type === "GROUP" && spacingTop > 2) && <div className="neb-author"><strong title={(members ?? []).find(m=>String(m.id)===String(msg.senderId))?.username}>{memberName(conv.id,msg.senderId,(members ?? []).find(m=>String(m.id)===String(msg.senderId))?.username??'Thành viên')}</strong>{leaderMessage ? <span className="neb-leader"><CrownSimple size={14} weight="fill"/>Trưởng cộng đồng</span> : groupLeaderMessage ? <span className="neb-leader" style={{color:scope.own.color??"var(--text-secondary)"}}><CrownSimple size={14} weight="fill"/>Trưởng nhóm</span> : subgroupTags.map((g,i)=><span key={g.id} className={i?'neb-dot':'neb-tag'} style={{'--neb-color':g.color}} title={g.title??`Nhóm #${g.roomId}`}>{i?'':g.title??`Nhóm #${g.roomId}`}</span>)}</div>}
           {offset > 0 && <span className="reply-swipe-icon" style={{ opacity: Math.min(offset / 50, 1) }}><ArrowUUpLeft size={14} /></span>}
 
           {!tomb && (
@@ -504,7 +513,7 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
               style={{ gap: 2 }}
             >
               <button type="button" className="reply-action flex h-7 w-7 items-center justify-center" aria-label="Trả lời tin nhắn" title="Trả lời" onClick={replyToMessage}><ArrowUUpLeft size={14} /></button>
-              <button type="button" className="reply-action flex h-7 w-7 items-center justify-center" aria-label="Thả cảm xúc" title="Thả cảm xúc" aria-expanded={reactionOpen} onClick={() => setReactionOpen((open) => !open)}><Smiley size={16} /></button>
+              <button type="button" className="reply-action flex h-7 w-7 items-center justify-center" aria-label="Thả cảm xúc" title="Thả cảm xúc" aria-haspopup="dialog" aria-expanded={Boolean(reactionAnchor)} disabled={reacting} onClick={(e) => setReactionAnchor(reactionAnchor ? null : e.currentTarget)}><Smiley size={16} /></button>
               <button type="button" className="reply-action flex h-7 w-7 items-center justify-center" title="Chuyển tiếp" aria-label="Chuyển tiếp" onClick={()=>setForwardOpen(true)}><ShareFat size={16}/></button>
               {isMine && isText && (
                 <button
@@ -528,8 +537,8 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
               )}
               {isMine && !special && <button
                 type="button"
-                aria-label="Xóa tin nhắn"
-                title="Xóa tin nhắn"
+                aria-label="Thu hồi tin nhắn"
+                title="Thu hồi tin nhắn"
                 className="flex h-7 w-7 items-center justify-center"
                 style={{
                   border: "none",
@@ -544,11 +553,8 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
             </div>
           )}
 
-          {reactionOpen && <div className="u077-pop" role="dialog" aria-label="Chọn cảm xúc" onKeyDown={(event) => { if (event.key === 'Escape') setReactionOpen(false); }}>
-            <small>Cảm xúc thường dùng</small>
-            <div className="u077-grid">{['❤️','😂','😮','😢','😡','👍','👎','🎉','🙏','😍','👏','🔥'].map((emoji) => <button type="button" key={emoji} aria-label={`Thả ${emoji}`} aria-pressed={reactions.includes(emoji)} onClick={() => toggleReaction(emoji)}>{emoji}</button>)}</div>
-          </div>}
-          {reactions.length > 0 && <div className="u077-rx" role="group" aria-label="Cảm xúc của bạn">{reactions.map((emoji) => <button key={emoji} type="button" className="u077-chip" aria-pressed="true" onClick={() => toggleReaction(emoji)}><span>{emoji}</span><b>1</b></button>)}<button type="button" className="u077-add" aria-label="Thêm cảm xúc" onClick={() => setReactionOpen(true)}><Smiley size={14}/></button></div>}
+          {reactionAnchor && !tomb && <ReactionPicker anchor={reactionAnchor} selected={mine}
+            onPick={toggleReaction} onClose={closeReactions} />}
 
           {tomb ? (
 
@@ -564,7 +570,7 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
                 fontStyle: "italic",
               }}
             >
-              {tomb.byMe ? "Bạn đã xóa một tin nhắn" : `${tomb.deleterName} đã xóa một tin nhắn`}
+              {tomb.byMe ? "Bạn đã thu hồi một tin nhắn" : `${tomb.deleterName} đã thu hồi một tin nhắn`}
             </div>
           ) : (
             <div
@@ -587,11 +593,13 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
                 whiteSpace: attachment ? "normal" : "pre-wrap",
               }}
             >
+              {msg.forwarded && <span className="block mb-1 text-xs" style={{ color: isImage ? "var(--text-secondary)" : "inherit" }}>↪ Đã chuyển tiếp</span>}
               {quote && <button type="button" className="reply-quote" onClick={() => onQuoteJump(quote.originalMessageId)} title="Xem tin nhắn gốc"><strong className="block truncate">{quote.senderName}</strong><ReplyContent reply={quote} conversationId={conv.id} /></button>}
               {special ? <NebulaCard message={msg} parsed={special} conv={conv}/> : missionVoice ? <VoiceBubble msg={msg} conv={conv} isMine={isMine} /> : missionTask ? <TaskCard msg={msg} conv={conv} /> : missionPoll ? <PollCard msg={msg} conv={conv} /> : sticker ? <img src={sticker.src} alt={sticker.name} title={sticker.name} width={128} height={128} className="chat-sticker" /> : attachment ? (
                 isImage ? (
                   attachment.downloadUrl ? (
                     <AttachmentImage
+                      key={attachment.id}
                       attachment={attachment}
                       alt={attachment.filename}
                       onOpenFull={onViewFull}
@@ -605,7 +613,7 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
                         color: "var(--text-secondary)",
                       }}
                     >
-                      Ảnh: {attachment.filename}
+                      Không thể mở tệp đính kèm này.
                     </span>
                   )
                 ) : (
@@ -620,6 +628,19 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
               )}
             </div>
           )}
+          {!tomb && Object.keys(groups).length > 0 && (
+            <div className={`reaction-row ${isMine ? "justify-start" : "justify-end"}`}
+              role="group" aria-label="Cảm xúc của tin nhắn">
+              {Object.entries(groups).map(([emoji, ids]) => (
+                <button type="button" className="reaction-chip" key={emoji} disabled={reacting}
+                  aria-pressed={mine === emoji} onClick={() => toggleReaction(emoji)}
+                  title={ids.map((id) => id === String(myId) ? "Bạn" :
+                    members?.find((m) => String(m.id) === id)?.username ?? "Thành viên").join(", ")}>
+                  {emoji}<b>{ids.length}</b>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -632,9 +653,9 @@ function BubbleRow({ msg, conv, myId, spacingTop, showMeta, onReply, onQuoteJump
 
       <ConfirmDialog
         open={deleting}
-        title="Xóa tin nhắn?"
-        description={`"${(msg.content ?? "").slice(0, 60)}" sẽ bị xóa vĩnh viễn — kèm cả tệp đính kèm nếu có, không thể hoàn tác.`}
-        confirmLabel="Xóa"
+        title="Thu hồi tin nhắn?"
+        description="Tin nhắn và tệp đính kèm sẽ bị thu hồi với mọi người trong cuộc trò chuyện. Không thể hoàn tác."
+        confirmLabel="Thu hồi"
         action={async () => {
           try {
             await useChat.getState().deleteMessage(conv.id, msg.id);
@@ -780,12 +801,17 @@ export default function MessageList({
     );
   }
 
-  const rows = withClusterFlags(list.filter(m => !nebulaMessage(m.content)?.hidden && !isVoiceCarrier(m.content)));
+  const rows = withClusterFlags(list.filter((m, i) => !nebulaMessage(m.content)?.hidden && !isVoiceCarrier(m.content) && !isExtraImageLabel(m, list[i - 1])));
 
   return (
     <div
       ref={scrollerRef}
       onScroll={onScroll}
+      onLoadCapture={(e) => {
+        if (nearBottomRef.current && !anchorRef.current && e.target.closest?.(".ux-image-wrap")) {
+          e.currentTarget.scrollTop = e.currentTarget.scrollHeight;
+        }
+      }}
       className="flex-1 overflow-y-auto px-4 py-4"
       style={{ background: "var(--bg-chat)" }}
       role="log"

@@ -16,9 +16,12 @@ const listeners = {
   message: null,
   typing: null,
   presence: null,
+  avatar: null,
   error: null,
   state: null,
   messageDeleted: null,
+  reaction: null,
+  messageChanged: null,
   contacts: null,
 };
 
@@ -37,7 +40,11 @@ function routeTopicMessage(conversationId, message) {
   } catch {
     return;
   }
-  if (obj && obj.kind === "messageDeleted") {
+  if (obj?.kind === "messageChanged") {
+    listeners.messageChanged?.(obj.message);
+  } else if (obj?.kind === "reaction") {
+    listeners.reaction?.(obj);
+  } else if (obj && obj.kind === "messageDeleted") {
 
     listeners.messageDeleted?.(obj);
   } else if (obj && "content" in obj && "conversationId" in obj) {
@@ -85,7 +92,7 @@ export function ensureConversation(id) {
  * falling back to the current page host for local Vite proxy usage.
  */
 function resolveBrokerUrl() {
-  const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+  const apiBase = (import.meta.env?.VITE_API_BASE_URL || "").replace(/\/$/, "");
   if (apiBase) return `${apiBase.replace(/^http/i, "ws")}/ws`;
   return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
 }
@@ -110,6 +117,9 @@ export function start(token) {
 
       for (const id of state.convIds) subscribeConversation(id);
       state.presenceSub?.unsubscribe?.();
+      client.subscribe("/topic/avatars", (m) => {
+        try { listeners.avatar?.(JSON.parse(m.body).userId); } catch {}
+      });
       state.presenceSub = client.subscribe("/topic/presence", (m) => {
         try {
           listeners.presence?.(JSON.parse(m.body));
@@ -154,7 +164,7 @@ export function stop() {
   if (state.presenceSub) state.presenceSub = null;
   if (state.contactsSub) state.contactsSub = null;
   if (state.errorsSub) state.errorsSub = null;
-  for (const sub of state.convSubs.values()) sub?.unsubscribe?.();
+  // Deactivation closes all broker subscriptions with the session.
   state.convSubs.clear();
   state.convIds.clear();
   state.client?.deactivate();
@@ -165,7 +175,7 @@ export function stop() {
 
 function canPublish() {
   const c = state.client;
-  return Boolean(c && c.connected && c.active);
+  return Boolean(c && c.connected && c.active && c.webSocket?.readyState === 1);
 }
 
 export function sendMessage(conversationId, content) {

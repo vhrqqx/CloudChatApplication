@@ -11,18 +11,25 @@ function thumbnail(id) {
 }
 
 export default function ReplyContent({ reply, conversationId }) {
-  const original = useChat((s) => s.messages[String(conversationId)]?.list.find((m) => String(m.id) === String(reply.originalMessageId)));
+  const original = useChat((s) => {
+    const entry = s.messages[String(conversationId)];
+    const quoted = entry?.quoted?.[reply.originalMessageId];
+    const loaded = entry?.list.find((m) => String(m.id) === String(reply.originalMessageId));
+    if (loaded?.deleted || loaded?.deletedInfo) return loaded;
+    return quoted?.deleted || quoted?.version > loaded?.version ? quoted : loaded ?? quoted;
+  });
   const [fetched, setFetched] = useState(null);
   const [src, setSrc] = useState(null);
+  const removed = original?.deleted || original?.deletedInfo || fetched?.deleted;
   const value = parseReply(original?.content ?? fetched?.content)?.text ?? original?.content ?? fetched?.content ?? reply.content;
   const sticker = stickerOf(value);
   const imageToken = /^\[QuoteImage:(\d+):([^\]]*)\]$/.exec(reply.content ?? '');
   const attachment = reply.attachment ?? attachmentOfMessage(conversationId, original ?? fetched);
   const isImage = attachment && (/^image\//i.test(attachment.contentType ?? '') || /\.(jpe?g|png|gif|webp|bmp|svg|heic)$/i.test(attachment.filename ?? ''));
-  const imageId = imageToken?.[1] ?? (isImage ? attachment.id : null);
+  const imageId = removed || (!original && !fetched) ? null : (isImage ? attachment.id : null);
   useEffect(() => {
     let alive = true; setFetched(null);
-    if (!original && !stickerOf(reply.content) && !imageToken && /^\[(Nhãn dán|File:|Tệp:)/.test(reply.content ?? '')) {
+    if (!original) {
       api(`/message/${reply.originalMessageId}?conversationId=${conversationId}`).then((m) => { if (alive) setFetched(m); }).catch(() => {});
     }
     return () => { alive = false; };
@@ -32,6 +39,8 @@ export default function ReplyContent({ reply, conversationId }) {
     if (imageId) thumbnail(imageId).then((url) => { if (alive) setSrc(url); }).catch(() => {});
     return () => { alive = false; };
   }, [imageId]);
+  if (removed) return <span>Tin nhắn đã thu hồi</span>;
+  if (!original && !fetched) return <span>Tin nhắn gốc</span>;
   let filename = attachment?.filename ?? '';
   if (imageToken) { try { filename = decodeURIComponent(imageToken[2]); } catch { filename = 'Hình ảnh'; } }
   return <span className="reply-media-content">

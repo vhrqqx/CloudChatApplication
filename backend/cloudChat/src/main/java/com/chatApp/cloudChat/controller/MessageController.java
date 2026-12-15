@@ -1,6 +1,7 @@
 package com.chatApp.cloudChat.controller;
 
 import com.chatApp.cloudChat.DTO.MessageResponse;
+import com.chatApp.cloudChat.event.ReactionEvent;
 import com.chatApp.cloudChat.DTO.SendMessageRequest;
 import com.chatApp.cloudChat.DTO.UpdateMessageRequest;
 import com.chatApp.cloudChat.security.AppUserPrincipal;
@@ -42,6 +43,22 @@ public class MessageController {
                                                    @AuthenticationPrincipal AppUserPrincipal principal) {
         MessageResponse createdMsg = messageService.sendMessage(conversationId, principal.getId(), request);
         return ResponseEntity.status(201).body(createdMsg);
+    }
+
+    public record VoteRequest(Integer option) {}
+
+    @PutMapping("/{messageId}/vote")
+    public MessageResponse vote(@PathVariable Long messageId, @RequestBody VoteRequest request,
+                                @AuthenticationPrincipal AppUserPrincipal principal) {
+        return messageService.vote(messageId, principal.getId(), request.option());
+    }
+
+    public record ReactionRequest(String emoji) {}
+
+    @PutMapping("/{messageId}/reaction")
+    public ReactionEvent react(@PathVariable Long messageId, @RequestBody ReactionRequest request,
+                               @AuthenticationPrincipal AppUserPrincipal principal) {
+        return messageService.react(messageId, principal.getId(), request.emoji());
     }
 
     @PatchMapping("/{messageId}")

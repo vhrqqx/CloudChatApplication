@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import AvatarDialog from "./components/AvatarDialog.jsx";
+import { refreshAvatar, resetAvatars } from "./store/avatars.js";
 import ToastStack from "./components/ToastStack.jsx";
 import { useNotifications } from "./store/notifications.js";
 import { notifyMessage } from "./lib/notify.js";
@@ -17,9 +19,16 @@ import { getToken } from "./lib/api.js";
 
 export default function App() {
   const selectedId = useChat((s) => s.selectedId);
+  useEffect(() => {
+    const compact = window.matchMedia("(max-width: 899px)");
+    function closeOnSmallScreen() { if (compact.matches) useChat.getState().closeSplit(); }
+    compact.addEventListener("change", closeOnSmallScreen);
+    return () => compact.removeEventListener("change", closeOnSmallScreen);
+  }, []);
   const splitOpen = useChat((s) => s.splitOpen);
   const secondaryId = useChat((s) => s.secondaryId);
   const status = useAuth((s) => s.status);
+  const setupAvatar = useAuth((s) => s.setupAvatar);
   const init = useAuth((s) => s.init);
   const myIdRef = useRef(null);
   myIdRef.current = useAuth((s) => s.user?.id);
@@ -35,6 +44,7 @@ export default function App() {
           useUi.getState().markTyping(conversationId, signal.userId, signal.displayName);
         }
       },
+      avatar: refreshAvatar,
       presence: (signal) => {
         if (signal?.userId != null) useUi.getState().setPresence(signal);
       },
@@ -46,13 +56,28 @@ export default function App() {
         if (s === 'connected') { useNebula.getState().load().catch(()=>{}); useChat.getState().load().catch((e) => useUi.getState().flashError(e.message)); }
       },
 
+      messageChanged: msg => useChat.getState().applyChanged(msg),
+      reaction: (ev) => useChat.getState().applyReaction(ev),
       messageDeleted: (ev) => {
         useChat.getState().applyDeleted(ev);
       },
 
       contacts: (ev) => {
         if (ev?.kind === "rolesChanged" && String(ev.targetId) === String(myIdRef.current)) useNebula.getState().load().catch(()=>{});
-        if (ev?.kind === "nebula" && String(ev.targetId) === String(myIdRef.current)) { useNebula.getState().load().then(() => useChat.getState().load()).catch((e) => useUi.getState().flashError(e.message)); return; }
+        if (String(ev?.targetId) !== String(myIdRef.current)) return;
+        if (ev.kind === "membership") {
+          ensureConversation(ev.conversationId);
+          const chat = useChat.getState();
+          const existing = chat.items.some(c => c.id === ev.conversationId);
+          const refresh = existing ? chat.refreshMembers(ev.conversationId) : chat.load().then(() => chat.refreshLatest(ev.conversationId));
+          refresh.catch(e => useUi.getState().flashError(e.message));
+          return;
+        }
+        if (ev.kind === "nebula") {
+          useNebula.getState().load().then(() => ev.metadata ? useChat.getState().load() : null)
+            .catch(e => useUi.getState().flashError(e.message));
+          return;
+        }
         if (String(ev?.targetId) === String(myIdRef.current) && ev?.conversationId) {
           ensureConversation(ev.conversationId);
           useChat.getState().load().then(() => useChat.getState().refreshLatest(ev.conversationId)).catch((e) => useUi.getState().flashError(e.message));
@@ -79,7 +104,7 @@ export default function App() {
 
 
   useEffect(() => {
-    if (status === "guest") { useNebula.getState().reset(); useAccountPolicies.getState().reset(); useChat.getState().reset(); useNotifications.getState().reset(); }
+    if (status === "guest") { resetAvatars(); useNebula.getState().reset(); useAccountPolicies.getState().reset(); useChat.getState().reset(); useNotifications.getState().reset(); }
   }, [status]);
 
   useEffect(() => {
@@ -125,6 +150,7 @@ export default function App() {
         {splitOpen && <div className="flex min-w-0 flex-1 border-l" style={{ borderColor: "var(--border)" }}><ChatPane secondary conversationId={secondaryId} /></div>}
       </main>
       <ToastStack />
+      {setupAvatar && <AvatarDialog onboarding onClose={() => useAuth.setState({ setupAvatar: false })} />}
     </div>
   );
 }

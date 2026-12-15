@@ -1,3 +1,4 @@
+import { isImageFile } from './images.js';
 import { stickerOf } from '../data/stickers.js';
 
 export function parseReply(content) {
@@ -14,7 +15,7 @@ export function replyQuoteContent(reply) {
   const value = parseReply(reply.content)?.text ?? reply.content ?? '';
   if (stickerOf(value)) return value;
   const attachment = reply.attachment;
-  if (attachment?.id && (/^image\//i.test(attachment.contentType ?? '') || /\.(jpe?g|png|webp|gif|bmp|svg|heic)$/i.test(attachment.filename ?? ''))) {
+  if (attachment?.id && isImageFile(attachment.filename, attachment.contentType)) {
     return `[QuoteImage:${attachment.id}:${encodeURIComponent(attachment.filename ?? 'Hình ảnh')}]`;
   }
   return replyExcerpt(value);
@@ -23,7 +24,7 @@ export function replyQuoteContent(reply) {
 export function replyPrefix(reply) {
   if (!reply) return '';
   const name = String(reply.senderName).replace(/[\]\r\n|]/g, ' ').slice(0, 50);
-  return `[Reply to: ${reply.originalMessageId} | ${name}]: ${replyQuoteContent(reply)}\n`;
+  return `[Reply to: ${reply.originalMessageId} | ${name}]: [Tin nhắn]\n`;
 }
 
 export function serializeReply(reply, text) {

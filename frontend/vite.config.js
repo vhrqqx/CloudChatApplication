@@ -11,6 +11,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return;
+          if (id.includes('/heic-to/')) return 'heic-decoder';
           if (id.includes('@phosphor-icons')) return 'icons';
           if (id.includes('react') || id.includes('zustand')) return 'react-vendor';
           return 'network-vendor';

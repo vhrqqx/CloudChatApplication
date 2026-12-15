@@ -83,11 +83,11 @@ export function PollComposer({ conv, onClose }) {
         </header>
         <div className="u042-chips">
           <button type="button" aria-pressed={kind === "poll"} onClick={() => switchKind("poll")}>Bình chọn</button>
-          <button type="button" aria-pressed={kind === "rsvp"} onClick={() => switchKind("rsvp")}>Điểm danh RSVP</button>
+          <button type="button" aria-pressed={kind === "rsvp"} onClick={() => switchKind("rsvp")}>Điểm danh sự kiện</button>
         </div>
         <label className="u042-fld">
           {kind === "rsvp" ? "Sự kiện / mốc cần điểm danh" : "Câu hỏi bình chọn"}
-          <input autoFocus required maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "rsvp" ? "VD: Demo sản phẩm thứ Sáu 14h" : "VD: Chọn màu banner cho release"} />
+          <input autoFocus required maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "rsvp" ? "VD: Giới thiệu sản phẩm lúc 14h thứ Sáu" : "VD: Chọn ngày họp phòng"} />
         </label>
         {kind === "rsvp" && (
           <>
@@ -240,7 +240,7 @@ export default function TaskWizard({ conv, onClose }) {
               tabIndex={-1}
               onClick={() => { if (i < step) setStep(i); }}
             >
-              <span style={{ width: 14, textAlign: "center" }}>{i}</span>
+              <span style={{ width: 14, textAlign: "center" }}>{i + 1}</span>
               <small>{label}</small>
             </button>
           ))}
@@ -252,7 +252,7 @@ export default function TaskWizard({ conv, onClose }) {
             <div className="u042-pane">
               <label className="u042-fld">
                 Tên công việc lớn (Tầng 1)
-                <input autoFocus required maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Chuẩn bị demo M10 cho nhóm" />
+                <input autoFocus required maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Chuẩn bị báo giá cho khách" />
               </label>
               <div className="u042-fld">
                 Mức độ ưu tiên
@@ -287,7 +287,7 @@ export default function TaskWizard({ conv, onClose }) {
 
           {step === 1 && (
             <div className="u042-pane">
-              <p style={{ margin: 0, fontSize: 12, color: "var(--text-secondary)" }}>Chia đầu việc Tầng 2 theo thứ tự thực hiện, gắn thành viên phụ trách từng đầu.</p>
+              <p style={{ margin: 0, fontSize: 12, color: "var(--text-secondary)" }}>Sắp xếp các đầu việc theo thứ tự thực hiện và chọn người phụ trách từng đầu việc.</p>
               <div style={{ display: "grid", gap: 8 }}>
                 {steps.map((item, index) => (
                   <div key={index} className="u042-fld" style={{ gap: 4 }}>
@@ -344,14 +344,14 @@ export default function TaskWizard({ conv, onClose }) {
                   <input required type="datetime-local" value={startLocal} onChange={(e) => setStartLocal(e.target.value)} />
                 </label>
                 <label className="u042-fld" style={{ flex: 1 }}>
-                  Kết thúc (Deadline)
+                  Hạn hoàn thành
                   <input required type="datetime-local" value={endLocal} onChange={(e) => setEndLocal(e.target.value)} min={startLocal || undefined} />
                 </label>
               </div>
               <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
                 {startLocal && endLocal && endLocal > startLocal
                   ? `Thời lượng: ${fmtClock((new Date(endLocal).getTime() - new Date(startLocal).getTime()) / 1000)}`
-                  : "Khung giờ chưa hợp lệ."}
+                  : startLocal && endLocal ? "Hạn hoàn thành phải sau thời gian bắt đầu." : "Chọn thời gian bắt đầu và hạn hoàn thành."}
               </div>
               <Timeline tasks={draftTasks} day={startLocal ? dayOf(startLocal) : undefined} onResolve={resolveDraft} />
               {draftSlot && (

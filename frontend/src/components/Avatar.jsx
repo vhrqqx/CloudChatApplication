@@ -1,3 +1,4 @@
+import { useAvatar } from "../store/avatars.js";
 import { Users } from "@phosphor-icons/react";
 
 export function initialsOf(name) {
@@ -9,12 +10,14 @@ export function initialsOf(name) {
 
 export default function Avatar({
   name,
+  userId,
   size = 40,
   isGroup = false,
   withPresence = false,
   ringToken = "--bg-rail",
   className = "",
 }) {
+  const src = useAvatar(isGroup ? null : userId);
   return (
     <span
       className={`relative inline-block shrink-0 ${className}`}
@@ -25,7 +28,9 @@ export default function Avatar({
         style={{ background: "#27272A", color: "#FFFFFF" }}
         aria-hidden="true"
       >
-        {isGroup ? (
+        {src ? (
+          <img src={src} alt="" width={size} height={size} className="h-full w-full object-cover" />
+        ) : isGroup ? (
           <Users size={Math.round(size / 2)} weight="regular" />
         ) : (
           <span

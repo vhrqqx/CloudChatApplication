@@ -4,7 +4,7 @@ import ProfileModal from "./ProfileModal.jsx";
 import { useAuth } from "../store/auth.js";
 
 export default function RailAvatar() {
-  const username = useAuth((s) => s.user?.username);
+  const user = useAuth((s) => s.user);
   const [open, setOpen] = useState(false);
 
   return (
@@ -16,7 +16,7 @@ export default function RailAvatar() {
         className="block rounded-full"
         onClick={() => setOpen(true)}
       >
-        <Avatar name={username} size={32} withPresence />
+        <Avatar userId={user?.id} name={user?.username} size={32} withPresence />
       </button>
       <ProfileModal open={open} onClose={() => setOpen(false)} />
     </>

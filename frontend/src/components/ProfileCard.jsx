@@ -82,6 +82,7 @@ export default function ProfileCard({ open, onClose, userId, username, sourceCon
       <div className="p-5">
         <div className="flex flex-col items-center gap-3 pt-2 pb-4">
           <Avatar
+            userId={userId}
             name={username ?? ""}
             size={72}
             withPresence={otherOnline}
@@ -101,7 +102,7 @@ export default function ProfileCard({ open, onClose, userId, username, sourceCon
           </p>
         </div>
 
-        <div className="mb-3 grid grid-cols-2 gap-2" style={{ fontSize: 12 }}><div className="p-2" style={{ border: '1px solid var(--border)', borderRadius: 6 }}><span style={{ color: 'var(--text-secondary)' }}>Email</span><span className="block break-all">{details?.email ?? 'Đang tải…'}</span></div><div className="p-2" style={{ border: '1px solid var(--border)', borderRadius: 6 }}>ID #{userId}<span className="block" style={{ color: 'var(--text-secondary)' }}>{otherOnline ? 'Đang hoạt động' : 'Chưa rõ trạng thái'}</span></div></div>
+        <div className="mb-3 grid grid-cols-2 gap-2" style={{ fontSize: 12 }}><div className="p-2" style={{ border: '1px solid var(--border)', borderRadius: 6 }}><span style={{ color: 'var(--text-secondary)' }}>Email</span><span className="block break-all">{details?.email ?? "Không công khai"}</span></div><div className="p-2" style={{ border: '1px solid var(--border)', borderRadius: 6 }}>ID #{userId}<span className="block" style={{ color: 'var(--text-secondary)' }}>{otherOnline ? 'Đang hoạt động' : presence[String(userId)] === false ? 'Ngoại tuyến' : 'Chưa có dữ liệu'}</span></div></div>
         {relationNow === 'friends' && <button className="mb-2 w-full py-2" style={{ border: '1px solid var(--border)', borderRadius: 6, fontSize: 12, color: 'var(--destructive)' }} disabled={busy} onClick={async () => { setBusy(true); try { await useFriends.getState().unfriend(userId); } catch (e) { setError(e.message); } finally { setBusy(false); } }}>Hủy kết bạn</button>}
         <button
           type="button"

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Chat } from "@phosphor-icons/react";
 import { useChat } from "../store/chat.js";
+import { useNotifications } from "../store/notifications.js";
 import { useAuth } from "../store/auth.js";
 import { ensureConversation } from "../lib/ws.js";
 import { PinnedTasks } from "./nebula/CommunityTools.jsx";
@@ -9,6 +10,7 @@ import ChatHeader from "./chat/ChatHeader.jsx";
 import MessageList from "./chat/MessageList.jsx";
 import Composer from "./chat/Composer.jsx";
 import MediaPanel from "./chat/MediaPanel.jsx";
+import { useDraft } from "../store/drafts.js";
 import { dropForward, isForwardDrag } from "../lib/forward.js";
 
 export default function ChatPane({ secondary = false, conversationId }) {
@@ -19,8 +21,7 @@ export default function ChatPane({ secondary = false, conversationId }) {
   const messagesEntry = useChat((s) => s.messages[String(selectedId)]);
   const myId = useAuth((s) => s.user?.id);
   const loadOlder = useChat((s) => s.loadOlder);
-  const [reply, setReply] = useState(null);
-  useEffect(() => { setReply(null); }, [selectedId]);
+  const [reply, setReply] = useDraft(selectedId, "reply");
   const [choosing, setChoosing] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
 
@@ -35,6 +36,7 @@ export default function ChatPane({ secondary = false, conversationId }) {
     }
     ensureConversation(selectedId);
     useChat.getState().markRead(selectedId);
+    useNotifications.getState().dismissMessages(selectedId);
     if (!useChat.getState().messages[String(selectedId)]) {
       useChat.getState().loadMessages(selectedId);
     } else {

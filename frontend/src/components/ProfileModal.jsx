@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Camera,
   PencilSimple,
   Sun,
   Moon,
@@ -11,6 +12,7 @@ import {
   Key,
   X,
 } from "@phosphor-icons/react";
+import AvatarDialog from "./AvatarDialog.jsx";
 import PrivacySettings from "./PrivacySettings.jsx";
 import Dialog from "./Dialog.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
@@ -55,6 +57,8 @@ export default function ProfileModal({ open, onClose }) {
 
   if (!open) return null;
 
+  if (page === "avatar") return <AvatarDialog onClose={() => setPage("main")} />;
+
   const isDark = theme === "dark";
 
   async function saveName() {
@@ -84,8 +88,8 @@ export default function ProfileModal({ open, onClose }) {
     setDeleteBusy(true);
     try {
       await api("/user/me", { method: "DELETE" });
-      logout();
-      useUi.getState().flashError("Tài khoản đã bị xóa.");
+      logout({ revoked: true });
+      useUi.getState().flashSuccess("Tài khoản đã bị xóa.");
     } catch (e) {
       flashError(e.message || "Không xóa được tài khoản — thử lại.");
       setDeleteBusy(false);
@@ -117,8 +121,8 @@ export default function ProfileModal({ open, onClose }) {
 
   return (
     <>
-      <Dialog onClose={onClose} labelledById="profile-title" width={440} elevated={false}>
-        <div className="p-5">
+      <Dialog onClose={onClose} labelledById="profile-title" width="min(440px, calc(100vw - 24px))" elevated={false}>
+        <div className="profile-scroll p-5">
 
           <div className="flex items-center gap-2">
             {page === "password" ? (
@@ -179,8 +183,8 @@ export default function ProfileModal({ open, onClose }) {
                   <PencilSimple weight={editingName ? "fill" : "regular"} size={18} />
                 </button>
 
-                <div className="flex items-center gap-4">
-                  <Avatar name={user?.username ?? ""} size={72} withPresence ringToken="--bg-rail" />
+                <div className="profile-identity">
+                  <Avatar userId={user?.id} name={user?.username ?? ""} size={72} withPresence ringToken="--bg-rail" />
                   <div className="min-w-0 flex-1 pr-10">
                     <p
                       className="m-0 truncate"
@@ -189,21 +193,24 @@ export default function ProfileModal({ open, onClose }) {
                       {user?.username}
                     </p>
                     <p className="m-0 mt-0.5 truncate" style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                      {user?.userEmail}
+                      {user?.email ?? user?.userEmail}
                     </p>
                   </div>
+                  <button className="avatar-change" type="button" onClick={() => setPage("avatar")}>
+                    <Camera size={16} /> Đổi hình đại diện
+                  </button>
                 </div>
 
                 <div className="mt-4 grid grid-cols-2 gap-2">
-                  <label style={{ fontSize: "11px", color: "var(--text-secondary)", display: "block" }}>
+                  <div style={{ fontSize: "11px", color: "var(--text-secondary)", minWidth: 0, gridColumn: editingName ? "1 / -1" : undefined }}>
                     Tên hiển thị
                     <span
-                      className="flex items-center justify-between mt-0.5"
+                      className="flex items-center justify-between gap-1 mt-0.5"
                       style={{
                         fontSize: "12px",
                         fontWeight: 500,
                         color: "var(--text-secondary)",
-                        height: 24,
+                        minHeight: 24,
                       }}
                     >
                       {editingName ? (
@@ -219,6 +226,7 @@ export default function ProfileModal({ open, onClose }) {
                           aria-label="Tên hiển thị"
                           style={{
                             ...infoInput,
+                            minWidth: 0,
                             width: "100%",
                             marginTop: 2,
                             color: "var(--text-primary)",
@@ -230,28 +238,11 @@ export default function ProfileModal({ open, onClose }) {
                           {user?.username}
                         </span>
                       )}
-                      <span
-                        aria-hidden="true"
-                        style={{
-                          fontSize: "10px",
-                          whiteSpace: "nowrap",
-                          cursor: editingName ? "pointer" : "default",
-                        }}
-                        role={editingName ? "button" : undefined}
-                        tabIndex={editingName ? 0 : undefined}
-                        onClick={(e) => {
-                          if (editingName) {
-                            saveName();
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (editingName && e.key === "Enter") saveName();
-                        }}
-                      >
-                        {editingName ? (nameBusy ? "Đang lưu…" : "Lưu") : ""}
-                      </span>
+                      {editingName && <button type="button" className="avatar-change" disabled={nameBusy}
+                        style={{ minHeight: 36, minWidth: 64, justifyContent: "center", flexShrink: 0 }}
+                        onClick={saveName}>{nameBusy ? "Đang lưu…" : "Lưu"}</button>}
                     </span>
-                  </label>
+                  </div>
                   <label style={{ fontSize: "11px", color: "var(--text-secondary)", display: "block" }}>
                     Trạng thái
                     <span
@@ -399,7 +390,7 @@ export default function ProfileModal({ open, onClose }) {
       <ConfirmDialog
         open={deleteApprove}
         title="Xóa tài khoản vĩnh viễn?"
-        description="Tài khoản sẽ bị xóa — không thể đăng nhập hay khôi phục. Các cuộc trò chuyện bạn tham gia vẫn giữ nguyên nhưng không nhắn tin được nữa."
+        description="Bạn sẽ không thể đăng nhập hay khôi phục tài khoản. Lịch sử trò chuyện vẫn được giữ lại. Người khác không thể nhắn tin riêng cho tài khoản này nữa."
         confirmLabel="Xóa tài khoản"
         action={deleteAccount}
         onClose={() => setDeleteApprove(false)}
@@ -427,8 +418,8 @@ function PasswordPage({ onDone }) {
         method: "PUT",
         body: { currentPassword: cur, newPassword: next },
       });
-      logout();
-      useUi.getState().flashError("Đổi mật khẩu thành công — hãy đăng nhập lại bằng mật khẩu mới.");
+      logout({ revoked: true });
+      useUi.getState().flashSuccess("Đã đổi mật khẩu. Hãy đăng nhập lại bằng mật khẩu mới.");
     } catch (e) {
       setError(e.message || "Đổi mật khẩu thất bại.");
     } finally {

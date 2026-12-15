@@ -140,7 +140,7 @@ public class NebulaService {
         for (Long room : linked(r, d))
             targets.addAll(roster(room));
         for (Long target : targets)
-            events.publishEvent(new ContactEvent(target, Map.of("kind", "nebula", "resourceId", r.id)));
+            events.publishEvent(new ContactEvent(target, Map.of("kind", "nebula", "resourceId", r.id, "roomId", r.roomId, "metadata", r.id.startsWith("meta-"))));
     }
 
     private void deadline(Map<String, Object> d) {
@@ -318,6 +318,7 @@ public class NebulaService {
             Map<String, Object> d = data(r);
             if (b.containsKey("title")) {
                 group(room);
+                if (!admin(room, user)) throw new AccessDeniedException("Chỉ quản trị viên được đổi tên nhóm.");
                 String title = text(b.get("title"), 20);
                 rooms.findById(room).orElseThrow().setTitle(title);
                 d.put("title", title);

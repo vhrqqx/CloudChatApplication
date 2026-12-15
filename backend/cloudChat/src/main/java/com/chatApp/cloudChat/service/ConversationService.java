@@ -82,6 +82,7 @@ public class ConversationService {
             }
         }
         conversationMemberRepo.saveAll(membersToSave);
+        memberService.notifyMembers(membersToSave);
         return ConversationResponse.from(savedConversation);
     }
     @Transactional

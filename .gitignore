@@ -34,3 +34,10 @@ replay_pid*
 /frontend/SKILL_PLAYBOOK.md
 /frontend/sticker-contact.png
 /nebula-ui-check.png
+
+# Local development in PyCharm
+.idea/
+.env
+.env.local
+.env.*.local
+/backend/cloudChat/local-data/

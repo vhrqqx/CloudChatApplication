@@ -36,7 +36,7 @@ export function missionKey(content) {
 export function isVoiceCarrier(content) {
   if (typeof content !== "string") return false;
   if (!content.startsWith("[File:") || !content.endsWith("]")) return false;
-  return content.slice(6, -1).startsWith(VOICE_FILE_PREFIX);
+  return /^voice-\d+\.webm$/i.test(content.slice(6, -1));
 }
 
 export function serializeVoice({ attachmentId, duration, transcript }) {

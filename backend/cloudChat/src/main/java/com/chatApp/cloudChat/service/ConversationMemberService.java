@@ -88,6 +88,7 @@ public class ConversationMemberService {
             // self-healing either way, and surfaced as the same 409 family.)
             throw new IllegalStateException("Người dùng đã là thành viên của cuộc trò chuyện");
         }
+        notifyMembers(conversationMemberRepo.findByConversation_Id(conversationId));
         return new MemberResponse(saved.getUserId(), targetUser.getUsername(), saved.getRole());
     }
 
@@ -159,6 +160,13 @@ public class ConversationMemberService {
 
         // The leaver revoked their own access; their live session must stop receiving the topic.
         eventPublisher.publishEvent(new SessionRevocationEvent(userId));
+    }
+
+    void notifyMembers(List<ConversationMember> members) {
+        for (ConversationMember member : members) {
+            eventPublisher.publishEvent(new com.chatApp.cloudChat.event.ContactEvent(member.getUserId(),
+                    Map.of("kind", "membership", "conversationId", member.getConversationId())));
+        }
     }
 
     // Quản lý Vai trò & Phân quyền

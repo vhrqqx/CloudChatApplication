@@ -15,14 +15,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.chatApp.cloudChat.model.User;
 import com.chatApp.cloudChat.repository.UsersRepo;
+import com.chatApp.cloudChat.repository.AvatarRepo;
+import com.chatApp.cloudChat.event.AvatarChanged;
 
 @Service
 public class UserService {
     private final UsersRepo usersRepo;
+    private final AvatarRepo avatars;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
 
-    public UserService(UsersRepo usersRepo, PasswordEncoder passwordEncoder, ApplicationEventPublisher eventPublisher) {
+    public UserService(UsersRepo usersRepo, PasswordEncoder passwordEncoder, ApplicationEventPublisher eventPublisher, AvatarRepo avatars) {
+        this.avatars = avatars;
         this.usersRepo = usersRepo;
         this.passwordEncoder = passwordEncoder;
         this.eventPublisher = eventPublisher;
@@ -70,9 +74,11 @@ public class UserService {
     }
     @Transactional
     public void deleteByUserId(Long id) {
-        User user = usersRepo.findById(id).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng " + id));
+        User user = usersRepo.locked(id).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng " + id));
         if (user.isDeleted()) throw new UserNotFoundException("Người dùng đã bị xóa trước đấy!");
         user.markAsDeleted();
+        avatars.deleteById(id);
+        eventPublisher.publishEvent(new AvatarChanged(id));
         // Cut the deleted account's live sessions: the pinned STOMP identity would otherwise
         // keep delivering (e.g. typing broadcasts) until the socket died on its own.
         eventPublisher.publishEvent(new SessionRevocationEvent(user.getId()));

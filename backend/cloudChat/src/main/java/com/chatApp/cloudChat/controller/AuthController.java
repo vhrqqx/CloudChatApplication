@@ -57,7 +57,14 @@ public class AuthController {
     public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest request,
                                          HttpServletRequest httpRequest) {
         rateLimiter.checkRegister(httpRequest.getRemoteAddr());
-        if (!REGISTRATION_SLOT.tryAcquire()) return ResponseEntity.status(429).header("Retry-After", "1").build();
+        try {
+            // Absorb short bursts from an office without racing duplicate registrations.
+            if (!REGISTRATION_SLOT.tryAcquire(8, java.util.concurrent.TimeUnit.SECONDS))
+                return ResponseEntity.status(429).header("Retry-After", "1").build();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return ResponseEntity.status(503).build();
+        }
         try {
             userService.registerUser(request);
         } finally {

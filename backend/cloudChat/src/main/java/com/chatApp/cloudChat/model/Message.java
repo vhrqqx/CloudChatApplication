@@ -5,7 +5,9 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Entity
 @Table(name = "messages", indexes = {
@@ -28,6 +30,12 @@ public class Message {
     private User sender;
     @OneToMany(mappedBy = "message", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Attachment> attachments = new ArrayList<>();
+    @ElementCollection
+    @CollectionTable(name = "message_reactions", joinColumns = @JoinColumn(name = "message_id"))
+    @MapKeyColumn(name = "user_id")
+    @Column(name = "emoji", nullable = false, length = 16)
+    @org.hibernate.annotations.BatchSize(size = 50)
+    private Map<Long, String> reactions = new HashMap<>();
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
@@ -36,6 +44,12 @@ public class Message {
     private MessageType messageType;
     @Column(nullable = false)
     private boolean deleted = false;
+    private Instant editedAt;
+    private Boolean forwarded;
+    public Instant getEditedAt() { return editedAt; }
+    public void markEdited() { editedAt = Instant.now(); }
+    public boolean isForwarded() { return Boolean.TRUE.equals(forwarded); }
+    public void markForwarded() { forwarded = true; }
     private Long deletedById;
     @Column(length = 80)
     private String deletedByName;
@@ -53,7 +67,16 @@ public class Message {
         attachments.add(attachment);
     }
 
+    public Map<Long, String> getReactions() { return Map.copyOf(reactions); }
+    public long getRowVersion() { return rowVersion; }
+
+    public void setReaction(Long userId, String emoji) {
+        if (emoji == null) reactions.remove(userId);
+        else reactions.put(userId, emoji);
+    }
+
     public void markDeleted(Long userId, String username) {
+        reactions.clear();
         this.deleted = true;
         this.deletedById = userId;
         this.deletedByName = username;

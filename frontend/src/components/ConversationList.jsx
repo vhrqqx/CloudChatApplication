@@ -33,8 +33,9 @@ export default function ConversationList() {
 
   }, [load]);
 
-  const q = query.trim().toLowerCase();
-  const filtered = (q ? items.filter((it) => (roomName(it) || "").toLowerCase().includes(q)) : [...items]).sort((a,b)=>Number(!!pins[b.id])-Number(!!pins[a.id]));
+  const fold = value => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+  const q = fold(query.trim());
+  const filtered = (q ? items.filter((it) => fold(roomName(it) || "").includes(q)) : [...items]).sort((a,b)=>Number(!!pins[b.id])-Number(!!pins[a.id]));
 
   function onAction(kind) {
     setConfirm({ kind });

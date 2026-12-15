@@ -72,7 +72,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
         try {
             // Coarse per-IP ceiling protects all /api and /ws endpoints against application-layer floods.
             if (path.startsWith("/api/") || path.startsWith("/ws")) {
-                rateLimiter.check("global:ip:" + clientIp, GLOBAL_IP_LIMIT);
+                if (subject.startsWith("u:")) {
+                    rateLimiter.check("global:" + subject, GLOBAL_IP_LIMIT);
+                    rateLimiter.check("shared:ip:" + clientIp, GLOBAL_IP_LIMIT * 10);
+                } else {
+                    rateLimiter.check("global:ip:" + clientIp, GLOBAL_IP_LIMIT);
+                }
             }
             enforceRouteLimit(method, path, subject);
         } catch (RateLimitExceededException ex) {
@@ -89,12 +94,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * Matches HTTP method and path prefix to pick the corresponding bucket and per-minute quota.
      */
     private void enforceRouteLimit(String method, String path, String subject) {
-        if ("PUT".equals(method) && "/api/v1/user/me/password".equals(path)) {
+        if ("/api/v1/user/lookup".equals(path)) {
+            rateLimiter.check("lookup:" + subject, 30);
+        } else if ("PUT".equals(method) && "/api/v1/user/me/password".equals(path)) {
             rateLimiter.check("pwd:" + subject, PASSWORD_CHANGE_LIMIT);
+        } else if ("PUT".equals(method) && "/api/v1/avatars/me".equals(path)) {
+            rateLimiter.check("avatar:" + subject, ATTACHMENT_UPLOAD_LIMIT);
         } else if ("POST".equals(method) && "/api/v1/attachment".equals(path)) {
             rateLimiter.check("upload:" + subject, ATTACHMENT_UPLOAD_LIMIT);
         } else if ("GET".equals(method) && path.startsWith("/api/v1/attachment/") && path.endsWith("/download")) {
             rateLimiter.check("download:" + subject, ATTACHMENT_DOWNLOAD_LIMIT);
+        } else if ("PUT".equals(method) && path.startsWith("/api/v1/message/") && (path.endsWith("/reaction") || path.endsWith("/vote"))) {
+            rateLimiter.check("reaction:" + subject, MESSAGE_SEND_LIMIT);
         } else if ("POST".equals(method) && "/api/v1/message".equals(path)) {
             // Shared key prefix ("msg:") with WebSocket ChatController.send so callers cannot bypass via WS.
             rateLimiter.check("msg:" + subject, MESSAGE_SEND_LIMIT);

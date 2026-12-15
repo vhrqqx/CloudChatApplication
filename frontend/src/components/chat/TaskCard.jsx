@@ -174,8 +174,8 @@ export default function TaskCard({ msg, conv }) {
         ))}
       </ul>
       <div className="u093-meta" style={{ marginTop: 2, paddingTop: 6 }}>
-        {task.deadline ? `Hạn ${new Date(task.deadline).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })} · ` : ""}
-        {task.updatedAt ? `cập nhật ${new Date(task.updatedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}${task.updatedByName ? ` bởi ${task.updatedByName}` : ""}` : ""}
+        {task.deadline ? `Hạn ${new Date(task.deadline).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : ""}
+        {task.updatedAt ? `${task.deadline ? " · " : ""}Cập nhật ${new Date(task.updatedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}${task.updatedByName ? ` bởi ${task.updatedByName}` : ""}` : ""}
       </div>
       <div className={`u093-win ${complete ? "on" : ""}`} aria-hidden={!complete}>
         <div>
@@ -185,7 +185,7 @@ export default function TaskCard({ msg, conv }) {
             </span>
             <span style={{ fontSize: 11, color: "var(--text-secondary)" }}>
               {doneCount}/{steps.length} đầu việc xong · chủ trì {nameOf(task.assigneeId, task.assigneeName)}
-              {task.deadline && !complete ? ` · ${fmtForHuman(new Date(task.deadline).getTime() - Date.now())} còn trước hạn` : ""}
+              {task.deadline && !complete ? ` · Còn ${fmtForHuman(new Date(task.deadline).getTime() - Date.now())}` : ""}
             </span>
           </div>
         </div>

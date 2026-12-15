@@ -5,8 +5,10 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
+import com.chatApp.cloudChat.event.AvatarChanged;
 import com.chatApp.cloudChat.event.ContactEvent;
 import com.chatApp.cloudChat.event.MessageDeletedEvent;
+import com.chatApp.cloudChat.event.ReactionEvent;
 import com.chatApp.cloudChat.model.User;
 import com.chatApp.cloudChat.repository.UsersRepo;
 
@@ -27,8 +29,27 @@ public class OutboundRelay {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onAvatarChanged(AvatarChanged event) {
+        messagingTemplate.convertAndSend("/topic/avatars", event);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onContactEvent(ContactEvent event) {
         messagingTemplate.convertAndSendToUser(event.recipientId().toString(), "/queue/contacts", event.payload());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onMessageChanged(com.chatApp.cloudChat.event.MessageChanged event) {
+        messagingTemplate.convertAndSend("/topic/conversation/" + event.message().conversationId(),
+                (Object) java.util.Map.of("kind", "messageChanged", "message", event.message()));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onReaction(ReactionEvent event) {
+        Object payload = java.util.Map.of(
+                "kind", "reaction", "conversationId", event.conversationId(), "messageId", event.messageId(),
+                "version", event.version(), "reactions", event.reactions());
+        messagingTemplate.convertAndSend("/topic/conversation/" + event.conversationId(), payload);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

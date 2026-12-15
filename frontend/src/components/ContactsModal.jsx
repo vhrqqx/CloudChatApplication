@@ -85,7 +85,7 @@ export default function ContactsModal({ open, onClose }) {
               )}
               {incoming.map((r) => (
                 <div key={r.requestId} className="flex items-center gap-2 px-3 py-2">
-                  <Avatar name={r.otherName} size={32} ringToken="--bubble-them-bg" />
+                  <Avatar userId={r.otherId} name={r.otherName} size={32} ringToken="--bubble-them-bg" />
                   <div className="min-w-0 flex-1">
                     <p
                       className="m-0 truncate"
@@ -176,7 +176,7 @@ export default function ContactsModal({ open, onClose }) {
                     onClick={() => setProfileFor({ userId: f.userId, username: f.username })}
                     aria-label={`Xem hồ sơ ${f.username}`}
                   >
-                    <Avatar name={f.username} size={32} ringToken="--bubble-them-bg" />
+                    <Avatar userId={f.userId} name={f.username} size={32} ringToken="--bubble-them-bg" />
                     <span
                       className="truncate"
                       style={{ fontSize: "13px", color: "var(--text-primary)", fontWeight: 500 }}
@@ -206,7 +206,7 @@ export default function ContactsModal({ open, onClose }) {
           </section>
 
           <p className="m-0 mt-3 px-1" style={{ fontSize: "11px", color: "var(--text-secondary)" }}>
-            Mời kết bạn được gửi từ trong nhóm sẽ ghi nguồn nhóm cho người nhận.
+            Lời mời kết bạn gửi từ nhóm sẽ hiển thị tên nhóm cho người nhận.
           </p>
         </div>
       </Dialog>

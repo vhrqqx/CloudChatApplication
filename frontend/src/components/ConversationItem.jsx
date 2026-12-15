@@ -91,6 +91,7 @@ export default function ConversationItem({
         style={{ background: "transparent", border: "none" }}
       >
         <Avatar
+          userId={otherId}
           name={item.displayName ?? ""}
           size={40}
           isGroup={item.type === "GROUP"}
@@ -99,7 +100,7 @@ export default function ConversationItem({
         />
         <span className="min-w-0 flex-1">
 
-          <span className="flex w-full items-center justify-between gap-2">
+          <span className="conversation-heading flex w-full items-center justify-between gap-2">
             <span
               className="truncate"
               style={{ fontSize: "14px", fontWeight: 600, color: "var(--text-primary)" }}
