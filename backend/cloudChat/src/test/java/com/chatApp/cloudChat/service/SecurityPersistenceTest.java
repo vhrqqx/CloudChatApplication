@@ -12,8 +12,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.springframework.test.context.ActiveProfiles("test")
 @SpringBootTest
 class SecurityPersistenceTest {
+    // A persistent MySQL test schema can be reused across Maven runs.
+    private static String testEmail(String prefix) {
+        return prefix + "-" + java.util.UUID.randomUUID() + "@example.test";
+    }
+
     @Autowired UsersRepo users;
     @Autowired ConversationRepo rooms;
     @Autowired ConversationMemberRepo members;
@@ -29,7 +35,7 @@ class SecurityPersistenceTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void deletingRoomPurgesOwnedCardsAndUnlinksForwardedCards(boolean lastMemberLeaves) {
-        var user = users.save(new User("purger", "purger-" + lastMemberLeaves + "@example.test", "dummy"));
+        var user = users.save(new User("purger", testEmail("purger"), "dummy"));
         var deleted = rooms.save(new Conversation(ConversationType.GROUP)).getConversationId();
         var kept = rooms.save(new Conversation(ConversationType.GROUP)).getConversationId();
         members.save(new ConversationMember(rooms.getReferenceById(deleted), user, MemberRole.ADMIN));
@@ -72,8 +78,8 @@ class SecurityPersistenceTest {
 
     @Test
     void demotedAdminCannotChangeRolesOrRemoveTheNewAdmin() {
-        var former = users.save(new User("former", "former@example.test", "dummy"));
-        var current = users.save(new User("current", "current@example.test", "dummy"));
+        var former = users.save(new User("former", testEmail("former"), "dummy"));
+        var current = users.save(new User("current", testEmail("current"), "dummy"));
         var room = rooms.save(new Conversation(ConversationType.GROUP));
         members.save(new ConversationMember(room, former, MemberRole.ADMIN));
         members.save(new ConversationMember(room, current, MemberRole.MEMBER));
@@ -88,7 +94,7 @@ class SecurityPersistenceTest {
 
     @Test
     void recalledTextCannotBeEditedOrReturnedByTheApi() {
-        var sender = users.save(new User("sender", "recall@example.test", "dummy"));
+        var sender = users.save(new User("sender", testEmail("recall"), "dummy"));
         var room = rooms.save(new Conversation(ConversationType.GROUP));
         members.save(new ConversationMember(room, sender, MemberRole.MEMBER));
         var message = messages.save(new Message(room, sender, "original", MessageType.TEXT));
@@ -101,7 +107,7 @@ class SecurityPersistenceTest {
 
     @Test
     void staleProfileWriteCannotRestoreOldCredentials() {
-        var stale = users.save(new User("alice", "version@example.test", "old"));
+        var stale = users.save(new User("alice", testEmail("version"), "old"));
         var current = users.findById(stale.getId()).orElseThrow();
         current.setPassword("new");
         current.bumpTokenVersion();
@@ -115,11 +121,11 @@ class SecurityPersistenceTest {
 
     @Test
     void legacyForwardedResourceIsVisibleOnlyThroughCurrentMembership() {
-        var viewer = users.save(new User("viewer", "viewer@example.test", "dummy"));
+        var viewer = users.save(new User("viewer", testEmail("viewer"), "dummy"));
         var room = rooms.save(new Conversation(ConversationType.GROUP));
         var membership = members.save(new ConversationMember(room, viewer, MemberRole.MEMBER));
         var card = new NebulaResource();
-        card.id = "legacy-card";
+        card.id = "legacy-" + java.util.UUID.randomUUID();
         card.type = "task";
         card.roomId = 99999L;
         card.ownerId = viewer.getId();

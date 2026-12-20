@@ -5,14 +5,12 @@ import java.security.Principal;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.messaging.handler.annotation.SendTo;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Controller;
 
 import com.chatApp.cloudChat.DTO.SendMessageRequest;
 import com.chatApp.cloudChat.DTO.TypingSignal;
-import com.chatApp.cloudChat.DTO.MessageResponse;
 import com.chatApp.cloudChat.model.User;
 import com.chatApp.cloudChat.repository.UsersRepo;
 import com.chatApp.cloudChat.security.AppUserPrincipal;
@@ -56,21 +54,14 @@ public class ChatController {
         this.rateLimiter = rateLimiter;
     }
 
-    /**
-     * {@code @SendTo} expands the {@code {conversationId}} template from the
-     * {@code @DestinationVariable} values, so the message lands exactly on
-     * {@code /topic/conversation/<id>} with no manual template plumbing.
-     *
-     * <p>Enforces the shared per-user message rate limit before persisting and broadcasting.
-     */
+    /** The service broadcasts the saved message once the transaction commits. */
     @MessageMapping("/chat/{conversationId}")
-    @SendTo("/topic/conversation/{conversationId}")
-    public MessageResponse send(@DestinationVariable Long conversationId,
-                                @Valid @Payload SendMessageRequest request,
-                                Principal principal) {
+    public void send(@DestinationVariable Long conversationId,
+                     @Valid @Payload SendMessageRequest request,
+                     Principal principal) {
         Long userId = StompUsers.userOf(principal).getId();
         rateLimiter.check("msg:u:" + userId, MESSAGE_SEND_LIMIT_PER_MIN);
-        return messageService.sendMessage(conversationId, userId, request);
+        messageService.sendMessage(conversationId, userId, request);
     }
 
     /**

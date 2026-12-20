@@ -54,7 +54,10 @@ public class MessageService {
         Conversation conversation = conversationRepo.findById(conversationId).orElseThrow(() -> new ConversationNotFoundException("Không tìm thấy cuộc hội thoại " + conversationId));
         User sender = usersRepo.findByIdAndIsDeletedFalse(senderId).orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng + " + senderId));
         Message message = new Message(conversation, sender, request.messageContent(), MessageType.TEXT);
-        return MessageResponse.from(messagesRepo.save(message));
+        // Both REST and STOMP deliver exactly once via the after-commit relay.
+        MessageResponse saved = MessageResponse.from(messagesRepo.save(message));
+        eventPublisher.publishEvent(new com.chatApp.cloudChat.event.NebulaMessageEvent(conversationId, saved));
+        return saved;
     }
     @Transactional
     public ReactionEvent react(Long messageId, Long userId, String emoji) {

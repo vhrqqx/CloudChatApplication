@@ -57,6 +57,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
  * rejected SUBSCRIBEs are delivered through {@code handleFrame}, whose {@code message} header
  * carries the interceptor's text ("You are not a member of conversation ...").
  */
+@org.springframework.test.context.ActiveProfiles("test")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
 class ChatWebSocketIntegrationTest {
@@ -381,6 +382,29 @@ class ChatWebSocketIntegrationTest {
         String history = getMessageHistory(bob, conversationId);
         assertNotNull(history);
         assertEquals(true, history.contains("Hello from Alice"));
+    }
+
+    @Test
+    void restMessageReachesSubscriberWithUnicodeAfterCommit() throws Exception {
+        TestUser sender = registerAndLogin("restsender");
+        TestUser receiver = registerAndLogin("restreceiver");
+        long room = makeConversation(sender, Set.of(receiver.id()));
+        StompConnection connection = connect(receiver.token());
+        BlockingQueue<MessageResponse> messages = subscribeTo(
+                connection.session(), "/topic/conversation/" + room, MessageResponse.class);
+        awaitSubscribers(room, 1);
+        String content = "Đã nhận đơn hàng 📦";
+        MessageResponse created = rest.post().uri("/api/v1/message?conversationId=" + room)
+                .headers(headers -> headers.setBearerAuth(sender.token()))
+                .body(new SendMessageRequest(content))
+                .exchange().expectStatus().isEqualTo(HttpStatus.CREATED)
+                .expectBody(MessageResponse.class).returnResult().getResponseBody();
+        assertNotNull(created);
+        MessageResponse delivered = messages.poll(5, TimeUnit.SECONDS);
+        assertNotNull(delivered);
+        assertEquals(created.id(), delivered.id());
+        assertEquals(content, delivered.content());
+        assertEquals(true, getMessageHistory(receiver, room).contains(content));
     }
 
     @Test

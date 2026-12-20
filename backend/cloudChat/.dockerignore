@@ -1,5 +1,10 @@
 target/
 .env
+.env.*
+*.pem
+*.p12
+*.jks
 .git/
 .idea/
 *.md
+local-data/
