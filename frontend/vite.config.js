@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-const backendTarget = process.env.CLOUDCHAT_API_TARGET || "http://localhost:8080";
+const backendTarget = process.env.CLOUDCHAT_API_TARGET || "http://18.235.3.47:8080";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
