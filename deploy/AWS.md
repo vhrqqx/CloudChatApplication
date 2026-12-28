@@ -40,14 +40,18 @@ Chạy image hoặc JAR trên dịch vụ AWS do nhóm chọn. Đưa bí mật v
 | `JWT_SECRET` | Khóa ngẫu nhiên ổn định, mã hóa Base64, ít nhất 32 byte sau giải mã. Khi tạo khóa mới, các phiên cũ phải đăng nhập lại. |
 | `PORT` | `8080` theo Dockerfile. Backend trong container phải nhận được kết nối từ bộ cân bằng tải. |
 | `CORS_ALLOWED_ORIGINS` | Origin giao diện thật, ví dụ `https://chat.example.com`. Nếu cho phép giao diện chạy trên máy thành viên, thêm `,http://localhost:5173`. Không thêm đường dẫn hoặc dấu gạch chéo cuối. |
-| `STORAGE_TYPE` | Xem hai lựa chọn bên dưới. |
+| `STORAGE_TYPE` | Xem ba lựa chọn bên dưới (`s3`, `r2` hoặc `local`). |
 
 ### Ảnh và tệp
 
 MySQL lưu tài khoản, ảnh đại diện, nội dung chat, quyền và thông tin tệp đính kèm. Nội dung tệp đính kèm nằm trong kho tệp. Chọn một cấu hình cho backend.
 
+- `STORAGE_TYPE=s3` để lưu trực tiếp trên Amazon S3, với `AWS_REGION` (ví dụ `ap-southeast-1` hoặc `us-east-1`) và `AWS_S3_BUCKET`. Bật **Block all public access** cho bucket vì mọi yêu cầu tải lên/tải xuống đều đi qua backend đã xác thực.
+  - Cách an toàn nhất trên EC2 là gắn **IAM Role** có quyền `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` trên `arn:aws:s3:::<bucket>/attachments/*` và để trống `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (SDK tự dùng `DefaultCredentialsProvider`).
+  - Nếu cần dùng khóa tĩnh (ví dụ khi thử nghiệm ngoài EC2 hoặc dùng phiên tạm), đặt cả `AWS_ACCESS_KEY_ID` và `AWS_SECRET_ACCESS_KEY` (và `AWS_SESSION_TOKEN` nếu dùng khóa tạm STS).
+  - Nếu EC2 chạy trong **Private Subnet**, tạo thêm **VPC Gateway Endpoint cho S3** (miễn phí) để EC2 gọi S3 qua mạng nội bộ AWS mà không cần NAT Gateway.
+- `STORAGE_TYPE=r2` nếu nhóm giữ kho Cloudflare R2, với `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`.
 - `STORAGE_TYPE=local` và `APP_STORAGE_ROOT=/data/uploads` với ổ lưu trữ bền vững được gắn vào container và có quyền ghi cho UID 1001. Sao lưu cùng database. Không để tệp chỉ trên lớp ghi tạm của container.
-- `STORAGE_TYPE=r2` nếu nhóm giữ kho Cloudflare R2, với `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Cấu hình hiện tại dùng endpoint R2 cố định. Muốn dùng Amazon S3 trực tiếp cần bổ sung cấu hình lưu trữ tương ứng.
 
 Nếu nhóm muốn giữ dữ liệu hệ thống cũ, cần nhập bản sao đã kiểm chứng vào database đích trước khi chuyển người dùng. Giữ nguyên ID, mốc thời gian, thông tin đăng nhập, quyền thành viên, phản ứng, phiếu, ảnh đại diện và khóa đối tượng của tệp. Kiểm tra số hàng từng bảng, bộ đếm tự tăng và tải lại tệp thật. Clone Git hoặc bật `update` chỉ cung cấp mã và cấu trúc bảng.
 
