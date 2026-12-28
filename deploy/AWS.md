@@ -53,6 +53,22 @@ MySQL lưu tài khoản, ảnh đại diện, nội dung chat, quyền và thôn
 - `STORAGE_TYPE=r2` nếu nhóm giữ kho Cloudflare R2, với `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`.
 - `STORAGE_TYPE=local` và `APP_STORAGE_ROOT=/data/uploads` với ổ lưu trữ bền vững được gắn vào container và có quyền ghi cho UID 1001. Sao lưu cùng database. Không để tệp chỉ trên lớp ghi tạm của container.
 
+#### Thiết lập nhanh S3 trên AWS Academy (Learner Lab)
+
+1. Tạo S3 bucket ở region **`us-east-1`** (trùng region EC2) và giữ nguyên **Block all public access = ON**.
+2. Gắn IAM Role có sẵn của Learner Lab cho EC2 để không phải cập nhật lại session token sau mỗi phiên 4 tiếng: vào **EC2 → chọn instance → Actions → Security → Modify IAM role → chọn `LabInstanceProfile` (hoặc `LabRole`) → Update IAM role**.
+3. Nếu EC2 nằm trong **Private Subnet**, vào **VPC → Endpoints → Create endpoint**, chọn dịch vụ **`com.amazonaws.us-east-1.s3`** (loại **Gateway**, miễn phí) và gắn vào Route Table của Private Subnet.
+4. Trên EC2, đặt 3 biến môi trường sau cho backend (để trống `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` để SDK tự nhận `LabRole`):
+
+```properties
+STORAGE_TYPE=s3
+AWS_REGION=us-east-1
+AWS_S3_BUCKET=<ten-bucket-cua-nhom>
+```
+
+5. Khởi động lại backend, gửi thử một tệp trong chat rồi mở S3 bucket kiểm tra tệp mới xuất hiện trong tiền tố `attachments/` và tải lại được ở phía người nhận.
+6. Nếu muốn chạy thử backend trên máy cá nhân nối thẳng lên S3 của AWS Academy, sao chép thêm `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` và `AWS_SESSION_TOKEN` từ mục **AWS Details** vào tệp `.env` cục bộ (không commit lên Git).
+
 Nếu nhóm muốn giữ dữ liệu hệ thống cũ, cần nhập bản sao đã kiểm chứng vào database đích trước khi chuyển người dùng. Giữ nguyên ID, mốc thời gian, thông tin đăng nhập, quyền thành viên, phản ứng, phiếu, ảnh đại diện và khóa đối tượng của tệp. Kiểm tra số hàng từng bảng, bộ đếm tự tăng và tải lại tệp thật. Clone Git hoặc bật `update` chỉ cung cấp mã và cấu trúc bảng.
 
 ## 4. Frontend và định tuyến
