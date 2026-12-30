@@ -216,7 +216,8 @@ public class ConversationMemberService {
         conversationMemberRepo.flush();
         // Transfer the community designation in the same transaction as membership roles.
         nebulaRepo.locked("meta-" + conversationId).ifPresent(meta -> {
-            Map<String, Object> data = new java.util.LinkedHashMap<>(json.readValue(meta.payload, Map.class));
+            Map<String, Object> data = new java.util.LinkedHashMap<>(
+                    json.readValue(meta.payload, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {}));
             data.put("leaderId", targetUserId);
             meta.payload = json.writeValueAsString(data);
             nebulaRepo.save(meta);

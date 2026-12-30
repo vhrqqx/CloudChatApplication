@@ -9,6 +9,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -16,7 +17,6 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
-import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -51,7 +51,7 @@ public class R2FileStorage implements FileStorage {
                     RequestBody.fromInputStream(in, file.getSize()));
         } catch (IOException e) {
             throw new UncheckedIOException("Không thể đọc tệp tải lên", e);
-        } catch (S3Exception e) {
+        } catch (SdkException e) {
             throw new StorageException("Không thể lưu tệp lên R2", e);
         }
     }
@@ -64,7 +64,7 @@ public class R2FileStorage implements FileStorage {
             return new InputStreamResource(stream);
         } catch (NoSuchKeyException e) {
             throw new AttachmentNotFoundException("Không tìm thấy tệp trên máy chủ");
-        } catch (S3Exception e) {
+        } catch (SdkException e) {
             throw new StorageException("Không thể tải tệp từ R2", e);
         }
     }
@@ -73,7 +73,7 @@ public class R2FileStorage implements FileStorage {
     public void delete(String objectKey) {
         try {
             s3.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(objectKey).build());
-        } catch (S3Exception e) {
+        } catch (SdkException e) {
             throw new StorageException("Không thể xóa tệp trên R2", e);
         }
     }

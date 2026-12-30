@@ -51,3 +51,7 @@ replay_pid*
 *.dump
 *.sql.gz
 *.backup
+
+# Local agent instructions
+AGENTS.md
+backend/AGENTS.md

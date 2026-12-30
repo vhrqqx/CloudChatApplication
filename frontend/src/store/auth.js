@@ -42,9 +42,19 @@ const useAuth = create((set, get) => ({
     await api("/auth/register", { method: "POST", body: payload });
   },
 
-  logout({ revoked = false } = {}) {
+  async logout({ revoked = false } = {}) {
+    const token = getToken();
+    if (!revoked && token) {
+      try {
+        await api("/auth/logout", { method: "POST" });
+      } catch (error) {
+        if (error.status !== 401) throw error;
+      }
+    }
+    if (getToken() === token || !getToken()) get().clearSession();
+  },
 
-    if (!revoked) api("/auth/logout", { method: "POST" }).catch(() => {});
+  clearSession() {
     clearToken();
     useFriends.getState().reset();
     set({ user: null, status: "guest", setupAvatar: false });

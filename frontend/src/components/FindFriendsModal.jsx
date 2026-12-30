@@ -61,12 +61,12 @@ export default function FindFriendsModal({ onClose }) {
     return () => { active = false; clearTimeout(timer); };
   }, [address, byEmail]);
   const matches = byEmail ? (lookup?.address === address ? lookup.result : []) :
-    users.filter(u => normalize(u.username).includes(normalize(address)));
+    users.filter(u => normalize(`${u.username} ${u.id}`).includes(normalize(address)));
   const shown = address ? matches.filter(u => String(u.id) !== String(myId)) : [];
   return <>{!profile ? <Dialog onClose={onClose} labelledById="find-friends-title" width="min(440px, calc(100vw - 24px))" elevated={false}>
     <div className="p-4" style={{ color: 'var(--text-primary)', fontSize: 13 }}>
       <div className="mb-3 flex items-center justify-between"><h2 id="find-friends-title" style={{ fontSize: 14, fontWeight: 600 }}>Thêm bạn</h2><button className="m9-icon" aria-label="Đóng" onClick={onClose}><X size={20} /></button></div>
-      <input autoFocus type="search" className="m9-filter" style={{ height: 36 }} placeholder="Tìm tên hoặc email…" aria-label="Tìm tên hoặc email" value={query} onChange={(e) => { setQuery(e.target.value); setError(null); }} />
+      <input autoFocus type="search" className="m9-filter" style={{ height: 36 }} placeholder="Tìm tên, ID hoặc email…" aria-label="Tìm tên, ID hoặc email" value={query} onChange={(e) => { setQuery(e.target.value); setError(null); }} />
       {error && <p role="alert" style={{ color: 'var(--destructive)' }}>{error}</p>}
       <div style={{ maxHeight: 360, overflowY: 'auto' }}>
         {query.trim() && loading && <p role="status">Đang tìm người dùng…</p>}

@@ -28,7 +28,6 @@ function DirectMemberPanel({ conv, onMedia }) {
   useNebula(s=>s.records);
   const [profile, setProfile] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [details, setDetails] = useState(null);
   const [search, setSearch] = useState(false);
   const [query, setQuery] = useState('');
   const [history, setHistory] = useState([]);
@@ -43,11 +42,6 @@ function DirectMemberPanel({ conv, onMedia }) {
   const friends = useFriends((s) => s.friends);
   const isFriend = friends.some((f) => String(f.userId) === String(other?.id));
   const [muted, setMuted] = useState(() => isConversationMuted(userId, conv.id));
-  useEffect(() => {
-    let alive = true;
-    if (other?.id) api(`/user/${other.id}`).then((u) => { if (alive) setDetails(u); }).catch(() => {});
-    return () => { alive = false; };
-  }, [other?.id]);
   useEffect(() => {
     if (!search) return;
     input.current?.focus();
@@ -67,7 +61,7 @@ function DirectMemberPanel({ conv, onMedia }) {
   }, [search, conv.id]);
   const results = query.trim() ? history.filter((m) => fold(m.content).includes(fold(query.trim()))) : [];
   return <aside className="direct-info" aria-label="Thông tin hội thoại riêng">
-    <div className="direct-info-profile"><button disabled={!other} aria-label={`Xem hồ sơ ${conv.displayName}`} onClick={() => setProfile(true)}><Avatar userId={other?.id} name={conv.displayName ?? ''} isGroup={isGroup} size={64} /></button><div className="flex items-center gap-1"><strong>{roomName(conv)}</strong><MetadataButton conv={conv} type={isGroup?"rename":"nickname"}/></div>{details?.email && <span>{details.email}</span>}{online === true && <span>Đang hoạt động</span>}</div>
+    <div className="direct-info-profile"><button disabled={!other} aria-label={`Xem hồ sơ ${conv.displayName}`} onClick={() => setProfile(true)}><Avatar userId={other?.id} name={conv.displayName ?? ''} isGroup={isGroup} size={64} /></button><div className="flex items-center gap-1"><strong>{roomName(conv)}</strong><MetadataButton conv={conv} type={isGroup?"rename":"nickname"}/></div>{online === true && <span>Đang hoạt động</span>}</div>
     <div className="direct-info-actions" style={isGroup ? { gridTemplateColumns: "repeat(2,minmax(0,1fr))" } : undefined}>
       {!isGroup && <button disabled={!other} onClick={() => setProfile(true)}><span><UserCircle size={20} /></span>Hồ sơ</button>}
       <button aria-pressed={muted} title={muted ? 'Bật thông báo' : 'Tắt thông báo'} onClick={() => { const next = !muted; setMuted(next); setConversationMuted(userId, conv.id, next); }}><span>{muted ? <BellSlash size={20} /> : <Bell size={20} />}</span>{muted ? 'Bật thông báo' : 'Tắt thông báo'}</button>

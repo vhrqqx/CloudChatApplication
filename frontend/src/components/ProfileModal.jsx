@@ -40,6 +40,7 @@ export default function ProfileModal({ open, onClose }) {
   const [nameError, setNameError] = useState(null);
   const [deleteApprove, setDeleteApprove] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
   const nameInputRef = useRef(null);
 
   useEffect(() => {
@@ -350,15 +351,23 @@ export default function ProfileModal({ open, onClose }) {
                 <button
                   type="button"
                   style={rowStyle()}
-                  onClick={() => {
-                    logout();
-                    onClose();
+                  disabled={logoutBusy}
+                  onClick={async () => {
+                    setLogoutBusy(true);
+                    try {
+                      await logout();
+                      onClose();
+                    } catch (error) {
+                      flashError(error.message || "Không thể đăng xuất. Hãy thử lại.");
+                    } finally {
+                      setLogoutBusy(false);
+                    }
                   }}
-                  aria-label="Đăng xuất"
+                  aria-label="Đăng xuất trên mọi thiết bị"
                 >
                   <SignOut size={18} weight="regular" color="var(--text-secondary)" />
                   <span style={{ fontSize: "13px", color: "var(--text-primary)", fontWeight: 500 }}>
-                    Đăng xuất
+                    Đăng xuất trên mọi thiết bị
                   </span>
                   <span className="flex-1" />
                   <CaretRight size={14} weight="regular" color="var(--text-secondary)" />
